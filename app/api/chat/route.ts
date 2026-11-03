@@ -1,5 +1,6 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { streamText, convertToModelMessages, type UIMessage } from "ai";
+import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -11,6 +12,11 @@ const google = createGoogleGenerativeAI({ apiKey: process.env.GEMINI_API_KEY });
 const MODEL = "gemini-3-flash-preview";
 
 export async function POST(req: Request) {
+  // Signed-in users only — otherwise this is an open proxy to our model key.
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return Response.json({ error: "Not signed in" }, { status: 401 });
+
   const { messages, blueprint }: { messages: UIMessage[]; blueprint?: unknown } = await req.json();
 
   const system =

@@ -1,5 +1,6 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateText, streamText } from "ai";
+import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -40,6 +41,11 @@ function imagePart(dataUrl: string) {
 }
 
 export async function POST(req: Request) {
+  // Signed-in users only — otherwise this is an open proxy to our model key.
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return Response.json({ error: "Not signed in" }, { status: 401 });
+
   const { blueprint, framework, refine, frames } = (await req.json()) as {
     blueprint: Record<string, unknown> | null;
     framework: string;
