@@ -13,6 +13,7 @@ export async function GET() {
   const { data, error } = await supa
     .from("api_keys")
     .select("id, name, prefix, created_at, last_used_at")
+    .eq("user_id", user.id)
     .order("created_at", { ascending: false });
   if (error) return Response.json({ error: "Couldn't load keys" }, { status: 500 });
   return Response.json({ keys: data ?? [] });
@@ -26,7 +27,8 @@ export async function POST(req: Request) {
 
   const { count } = await supa
     .from("api_keys")
-    .select("id", { count: "exact", head: true });
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", user.id);
   if ((count ?? 0) >= MAX_KEYS) {
     return Response.json(
       { error: `You can have up to ${MAX_KEYS} keys — revoke one first.` },
@@ -60,7 +62,7 @@ export async function DELETE(req: Request) {
     id = String((await req.json())?.id || "");
   } catch { /* fall through */ }
   if (!id) return Response.json({ error: "Missing key id" }, { status: 400 });
-  const { error } = await supa.from("api_keys").delete().eq("id", id);
+  const { error } = await supa.from("api_keys").delete().eq("id", id).eq("user_id", user.id);
   if (error) return Response.json({ error: "Couldn't revoke the key" }, { status: 500 });
   return Response.json({ ok: true });
 }
