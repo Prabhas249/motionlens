@@ -2,7 +2,7 @@ import { GoogleGenAI, Type } from "@google/genai";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdmin } from "@supabase/supabase-js";
 import { userIdFromApiKey, adminClient } from "@/lib/api-key";
-import { r2GetBytes, r2Put, r2Delete } from "@/lib/r2";
+import { r2GetBytes, r2Put, r2Delete, isSafeKey } from "@/lib/r2";
 import { FFMPEG } from "@/lib/ffmpeg";
 import sharp from "sharp";
 import { writeFile, readFile, unlink, readdir, stat } from "node:fs/promises";
@@ -1118,7 +1118,9 @@ export async function POST(req: Request) {
     const sb = supa;
     // Ownership: a client may only analyze clips it uploaded. Set rawKey (the
     // object we clean up) only AFTER this check so we never delete someone else's.
-    if (!clipKey.startsWith(`${uid}/`)) {
+    // A plain prefix test is not enough: "<uid>/../<other>/clip.mp4" starts
+    // with the caller's id but resolves to someone else's object.
+    if (!clipKey.startsWith(`${uid}/`) || !isSafeKey(clipKey)) {
       return Response.json({ error: "Invalid clip." }, { status: 403 });
     }
     rawKey = clipKey;

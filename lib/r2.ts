@@ -13,7 +13,15 @@ const r2 = new AwsClient({
   region: "auto",
 });
 
+// Object keys are "<userId>/<folder>/<file>". Empty, "." and ".." segments
+// would be collapsed by URL normalisation and land on a different object.
+export function isSafeKey(key: string): boolean {
+  if (!key || key.length > 512 || key.includes("\\")) return false;
+  return key.split("/").every((seg) => seg !== "" && seg !== "." && seg !== "..");
+}
+
 function objUrl(key: string): string {
+  if (!isSafeKey(key)) throw new Error("Invalid object key");
   return `${BASE}/${key.split("/").map(encodeURIComponent).join("/")}`;
 }
 
