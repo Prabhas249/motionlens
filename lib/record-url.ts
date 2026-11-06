@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { FFMPEG } from "@/lib/ffmpeg";
+import { assertPublicUrl } from "@/lib/safe-url";
 
 const pexecFile = promisify(execFile);
 
@@ -39,6 +40,30 @@ export async function recordUrl(url: string, seconds: number): Promise<Buffer> {
       defaultViewport: { width: 1440, height: 900 },
     });
     const page = await browser.newPage();
+    // The page (and anything it redirects to or embeds) may only reach public
+    // http(s) hosts — never localhost, the metadata address or a private network.
+    await page.setRequestInterception(true);
+    const verdicts = new Map<string, Promise<boolean>>();
+    page.on("request", (req) => {
+      const target = req.url();
+      if (target.startsWith("data:") || target.startsWith("blob:")) {
+        req.continue().catch(() => {});
+        return;
+      }
+      let origin = "";
+      try {
+        origin = new URL(target).origin;
+      } catch {
+        req.abort().catch(() => {});
+        return;
+      }
+      let verdict = verdicts.get(origin);
+      if (!verdict) {
+        verdict = assertPublicUrl(target).then(() => true, () => false);
+        verdicts.set(origin, verdict);
+      }
+      verdict.then((ok) => (ok ? req.continue() : req.abort("blockedbyclient")).catch(() => {}));
+    });
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25000 });
     await new Promise((r) => setTimeout(r, 400)); // first paint settle
 
@@ -65,7 +90,6 @@ export async function recordUrl(url: string, seconds: number): Promise<Buffer> {
     if (frames.length < 5) throw new Error("The page produced almost no visual changes to record.");
 
     // Assemble with real per-frame durations (concat demuxer).
-    const t0 = frames[0].ts;
     const lines: string[] = [];
     for (let i = 0; i < frames.length; i++) {
       const name = `f${String(i).padStart(4, "0")}.jpg`;
@@ -84,7 +108,6 @@ export async function recordUrl(url: string, seconds: number): Promise<Buffer> {
       "-movflags", "+faststart", "-an", out,
     ]);
     const buf = await readFile(out);
-    void t0;
     return buf;
   } finally {
     if (browser) await browser.close().catch(() => {});
