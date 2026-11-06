@@ -3,6 +3,7 @@ import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { userIdFromApiKey, adminClient } from "@/lib/api-key";
 import { r2Put } from "@/lib/r2";
 import { recordUrl } from "@/lib/record-url";
+import { assertPublicUrl, fetchPublic, readCapped, UnsafeUrlError } from "@/lib/safe-url";
 
 export const runtime = "nodejs";
 // analyze_clip proxies a full analysis run (up to ~3min on precision).
@@ -104,14 +105,16 @@ const handler = createMcpHandler(
         // Pull the clip server-side (the user's agent only has a URL).
         let clip: Response;
         try {
-          clip = await fetch(video_url, { redirect: "follow" });
-        } catch {
+          clip = await fetchPublic(video_url);
+        } catch (e) {
+          if (e instanceof UnsafeUrlError) return text(`Couldn't fetch ${video_url} — ${e.message}`);
           return text(`Couldn't fetch ${video_url} — is it reachable?`);
         }
         if (!clip.ok || !clip.body) return text(`Couldn't fetch the clip (HTTP ${clip.status}).`);
         const ctype = (clip.headers.get("content-type") || "").split(";")[0].trim();
-        const buf = Buffer.from(await clip.arrayBuffer());
-        if (buf.byteLength > MAX_CLIP_BYTES) return text("Clip is over 80MB — trim or compress it first.");
+        // Stop reading at the cap instead of buffering whatever the URL sends.
+        const buf = await readCapped(clip, MAX_CLIP_BYTES);
+        if (!buf) return text("Clip is over 80MB — trim or compress it first.");
         if (buf.byteLength < 1024) return text("That URL didn't return a video file.");
         const ext =
           EXT_BY_TYPE[ctype] ||
@@ -139,6 +142,7 @@ const handler = createMcpHandler(
         const recS = Math.min(seconds || 10, capS);
         let buf: Buffer;
         try {
+          await assertPublicUrl(url);
           buf = await recordUrl(url, recS);
         } catch (e) {
           return text(`Couldn't record ${url} — ${e instanceof Error ? e.message : "the page failed to load."}`);
