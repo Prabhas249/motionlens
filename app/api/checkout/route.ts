@@ -78,7 +78,12 @@ export async function POST(req: Request) {
     }
     const update: Record<string, unknown> = { plan, credits: newCredits };
     if (period) update.credit_period = period;
-    await admin.from("profiles").update(update).eq("id", profile.userId);
+    const { error: saveError } = await admin.from("profiles").update(update).eq("id", profile.userId);
+    if (saveError) {
+      // Dodo has already switched the plan; the renewed webhook it fires will
+      // sync the profile. Say so instead of claiming the change is visible now.
+      return Response.json({ changed: true, plan, pending: true });
+    }
     return Response.json({ changed: true, plan });
   }
 
