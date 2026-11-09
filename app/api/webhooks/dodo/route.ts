@@ -18,6 +18,7 @@ function admin() {
 //  - cancel scheduled for period end (status still "active") → KEEP access.
 //  - truly terminal (status expired/cancelled/failed) → downgrade to free.
 //  - unknown product / unknown user / non-subscription events → safe no-op (200).
+//  - our own database write failed → 500 so Dodo retries the event.
 export async function POST(req: Request) {
   const raw = await req.text();
   const headers = {
@@ -43,6 +44,11 @@ export async function POST(req: Request) {
   const data = (event?.data || {}) as Record<string, unknown>;
   const customer = (data.customer || {}) as Record<string, unknown>;
   const sb = admin();
+
+  // A failed write must NOT be acknowledged: a 200 tells Dodo the event was
+  // handled, and a paying customer would stay on the free plan for good. A 5xx
+  // makes Dodo retry; every branch below is safe to run twice.
+  const retryLater = () => new Response("could not save — retry", { status: 500 });
 
   // Resolve the user: metadata.user_id first, fall back to customer email.
   async function targetId(): Promise<string | null> {
@@ -97,18 +103,19 @@ export async function POST(req: Request) {
       if (!wasPaid || newPeriod) update.credits = mapping.credits;
       if (period) update.credit_period = period;
 
-      await sb.from("profiles").update(update).eq("id", id);
+      const { error } = await sb.from("profiles").update(update).eq("id", id);
+      if (error) return retryLater();
     }
   } else if (type === "subscription.expired") {
     // Period actually ended → free.
     const id = await targetId();
-    if (id) await sb.from("profiles").update({ plan: "free" }).eq("id", id);
+    if (id && (await sb.from("profiles").update({ plan: "free" }).eq("id", id)).error) return retryLater();
   } else if (type === "subscription.cancelled") {
     // A cancel scheduled for period end keeps status "active" → keep access.
     // Any other status (or an immediate cancel) is terminal → free.
     if (String(data.status || "").toLowerCase() !== "active") {
       const id = await targetId();
-      if (id) await sb.from("profiles").update({ plan: "free" }).eq("id", id);
+      if (id && (await sb.from("profiles").update({ plan: "free" }).eq("id", id)).error) return retryLater();
     }
   }
   // subscription.on_hold / .failed → keep access during Dodo's dunning retries;
