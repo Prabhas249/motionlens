@@ -22,10 +22,11 @@ export async function POST(req: Request) {
     return Response.json({ error: "Missing fields" }, { status: 400 });
   }
 
-  await supabase.rpc("save_analysis_code", {
+  const { error } = await supabase.rpc("save_analysis_code", {
     p_id: id,
     p_framework: framework,
     p_code: code,
   });
+  if (error) return Response.json({ error: "Couldn't save the code" }, { status: 500 });
   return Response.json({ ok: true });
 }
