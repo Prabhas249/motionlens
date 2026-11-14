@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { dodoFetch } from "@/lib/dodo";
+import { r2Delete } from "@/lib/r2";
 
 export const runtime = "nodejs";
 
@@ -37,10 +38,19 @@ export async function DELETE() {
     { auth: { autoRefreshToken: false, persistSession: false } },
   );
 
+  // Stored clips and storyboards live in R2, outside the database cascade.
+  // Collect their keys before the rows disappear, delete them after.
+  const { data: media } = await admin
+    .from("analyses")
+    .select("clip_key, frames_key")
+    .eq("user_id", user.id);
+
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) {
     return Response.json({ error: "Couldn't delete the account." }, { status: 500 });
   }
+  const keys = (media ?? []).flatMap((m) => [m.clip_key, m.frames_key]).filter((k): k is string => !!k);
+  await Promise.all(keys.map((k) => r2Delete(k)));
   await supabase.auth.signOut();
   return Response.json({ ok: true });
 }
