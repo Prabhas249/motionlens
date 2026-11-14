@@ -9,3 +9,6 @@ out
 motionlens-output/
 .vercel
 .env*
+
+# TypeScript incremental build cache
+*.tsbuildinfo
