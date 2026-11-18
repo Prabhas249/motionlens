@@ -1,0 +1,81 @@
+/* ---------------------------------------------------------------------------
+   Motion primitives, shared by the marketing site and the app shell.
+
+   Two rules decide almost every animation in this product:
+
+   1. Only transform and opacity animate. Everything else (width, padding,
+      filter, box-shadow) is either a one-off state change or is faked with a
+      transform, because layout and paint on every frame is what makes an
+      interface feel heavy.
+   2. Enter with ease-out. Movement on screen with ease-in-out. Never ease-in:
+      it delays the first frame, which is the exact frame the user watches.
+
+   The curves below are the strong variants of the CSS defaults — the built-ins
+   decelerate too gently to read as intentional.
+--------------------------------------------------------------------------- */
+@theme {
+  /* Overrides Tailwind's default `ease-out` / `ease-in-out` utilities. Values
+     mirror lib/ease.ts — the React side and the CSS side must not drift. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Durations. UI feedback lives at 140–200ms; anything past 300ms feels slow. */
+  --duration-press: 140ms;
+  --duration-hover: 160ms;
+  --duration-popover: 180ms;
+  --duration-panel: 260ms;
+}
+
+@layer base {
+  /* Hover-only affordances. Touch devices fire hover on tap, so a scale-up
+     that is fine with a mouse feels like a bug under a finger. */
+  .lift {
+    transition: transform var(--duration-hover) var(--ease-out),
+      background-color var(--duration-hover) var(--ease),
+      border-color var(--duration-hover) var(--ease),
+      color var(--duration-hover) var(--ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .lift:hover {
+      transform: translateY(-1px);
+    }
+  }
+
+  /* Press feedback for any surface that submits something. Declared after
+     .lift so a press mid-hover still wins. Subtle on purpose: enough to
+     confirm the click, never enough to notice. */
+  .press {
+    transition: transform var(--duration-press) var(--ease-out);
+    touch-action: manipulation;
+  }
+  .press:active {
+    transform: scale(0.96);
+  }
+
+  /* Reduced motion: keep state changes legible, drop the movement. Loaders
+     keep animating (a frozen spinner reads as "crashed") but slower and
+     without the scale pulse. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+    .spinner {
+      animation: spin 1.8s linear infinite !important;
+    }
+    .wave-bar {
+      animation: wave 2.4s ease-in-out infinite !important;
+    }
+  }
+}
