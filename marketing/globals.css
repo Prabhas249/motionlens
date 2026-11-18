@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "../styles/motion.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -190,5 +191,40 @@
 
   body {
     @apply bg-background text-foreground;
+  }
+}
+/* The brand CTA's pixel arrow. One cycle is 14 x 100ms; every dot runs the same
+   keyframes and is phase-shifted by its column (see premium-button.tsx), so the
+   arrow sweeps without a single frame of JavaScript.
+
+   The arrow's spine lights five steps in a row (its tail drags behind the head);
+   every other lit dot is a single step. Two keyframe sets, one class each. */
+.pixel-dot {
+  animation: pixel-arrow 1400ms steps(14, end) infinite;
+}
+
+.pixel-dot-mid {
+  animation-name: pixel-arrow-tail;
+}
+
+@keyframes pixel-arrow {
+  0%,
+  7.1% {
+    opacity: 1;
+  }
+  7.2%,
+  100% {
+    opacity: 0.25;
+  }
+}
+
+@keyframes pixel-arrow-tail {
+  0%,
+  35.7% {
+    opacity: 1;
+  }
+  35.8%,
+  100% {
+    opacity: 0.25;
   }
 }
