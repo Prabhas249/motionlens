@@ -3,20 +3,35 @@
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@marketing/components/ui/button";
+import { setThemeWithoutTransition } from "@/lib/theme-switch";
+
+// Icon crossfade: scale, opacity and a 4px blur, on the 200ms curve. The blur
+// is what hides the moment both icons are on screen at once.
+const iconBase =
+    "h-[1.2rem] w-[1.2rem] text-primary transition-[transform,opacity,filter] duration-[200ms] ease-[cubic-bezier(0.2,0,0,1)]";
 
 export function ThemeToggle() {
-    const { theme, setTheme } = useTheme();
+    // resolvedTheme, not theme: the default is "system", so reading `theme`
+    // meant a dark-OS user clicking the light icon actually got "dark".
+    const { resolvedTheme, setTheme } = useTheme();
+    const next = resolvedTheme === "dark" ? "light" : "dark";
 
     return (
         <Button
+            type="button"
             variant="outline"
             size="icon"
-            onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-            className="cursor-pointer rounded-full h-8 w-8"
+            onClick={() => setThemeWithoutTransition(setTheme, next)}
+            aria-label={`Switch to ${next} mode`}
+            title={`Switch to ${next} mode`}
+            className="press cursor-pointer rounded-full h-8 w-8"
         >
-            <Sun className="h-[1.2rem] w-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0 text-primary" />
-            <Moon className="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100 text-primary" />
-            <span className="sr-only">Toggle theme</span>
+            <Sun
+                className={`${iconBase} scale-100 opacity-100 blur-0 dark:scale-25 dark:opacity-0 dark:blur-[4px]`}
+            />
+            <Moon
+                className={`${iconBase} absolute scale-25 opacity-0 blur-[4px] dark:scale-100 dark:opacity-100 dark:blur-0`}
+            />
         </Button>
     );
 }
