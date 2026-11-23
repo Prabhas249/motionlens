@@ -5,9 +5,10 @@ import { ThemeToggle } from "@marketing/components/theme-toggle";
 import { MotionLensLogo } from "@marketing/components/motionlens-logo";
 import PremiumButton from "@marketing/components/premium-button";
 import { siteConfig } from "@marketing/lib/config";
+import { EASE_OUT } from "@/lib/ease";
 import { cn } from "@marketing/lib/utils";
 import { Menu, X } from "lucide-react";
-import { AnimatePresence, motion, useScroll } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, useScroll } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -36,6 +37,12 @@ const drawerVariants = {
     exit: { opacity: 0, y: 100, transition: { duration: 0.1 } },
 };
 
+const drawerVariantsReduced = {
+    hidden: { opacity: 0 },
+    visible: { opacity: 1, transition: { duration: 0.12 } },
+    exit: { opacity: 0, transition: { duration: 0.1 } },
+};
+
 const drawerMenuContainerVariants = {
     hidden: { opacity: 0 },
     visible: { opacity: 1 },
@@ -61,6 +68,7 @@ function BrandLockup() {
 
 export function Navbar() {
     const { scrollY } = useScroll();
+    const reduceMotion = useReducedMotion();
     const [hasScrolled, setHasScrolled] = useState(false);
     const [isDrawerOpen, setIsDrawerOpen] = useState(false);
     const [activeSection, setActiveSection] = useState("hero");
@@ -103,18 +111,20 @@ export function Navbar() {
     return (
         <header
             className={cn(
-                "sticky z-50 mx-4 flex justify-center transition-all duration-300 md:mx-0",
+                // Only `top` and `margin` actually change here — `transition-all`
+                // made the browser watch every property on a sticky element.
+                "sticky z-50 mx-4 flex justify-center transition-[top,margin] duration-300 ease-out md:mx-0",
                 hasScrolled ? "top-6" : "top-4 mx-0",
             )}
         >
             <motion.div
                 initial={{ width: INITIAL_WIDTH }}
                 animate={{ width: hasScrolled ? MAX_WIDTH : INITIAL_WIDTH }}
-                transition={{ duration: 0.3, ease: [0.25, 0.1, 0.25, 1] }}
+                transition={{ duration: reduceMotion ? 0 : 0.3, ease: EASE_OUT }}
             >
                 <div
                     className={cn(
-                        "mx-auto max-w-7xl rounded-2xl transition-all duration-300 xl:px-0",
+                        "mx-auto max-w-7xl rounded-2xl transition-[padding,background-color,border-color,box-shadow] duration-300 ease-out xl:px-0",
                         hasScrolled
                             ? "border border-border bg-background/75 px-2 backdrop-blur-lg"
                             : "px-7 shadow-none",
@@ -134,9 +144,10 @@ export function Navbar() {
                             </div>
                             <ThemeToggle />
                             <button type="button"
-                                className="flex size-8 cursor-pointer items-center justify-center rounded-md border border-border md:hidden"
+                                className="press flex size-8 cursor-pointer items-center justify-center rounded-md border border-border md:hidden"
                                 onClick={toggleDrawer}
                                 aria-label="Toggle menu"
+                                aria-expanded={isDrawerOpen}
                             >
                                 {isDrawerOpen ? (
                                     <X className="size-5" />
@@ -168,7 +179,7 @@ export function Navbar() {
                             initial="hidden"
                             animate="visible"
                             exit="exit"
-                            variants={drawerVariants}
+                            variants={reduceMotion ? drawerVariantsReduced : drawerVariants}
                         >
                             <div className="flex flex-col gap-4">
                                 <div className="flex items-center justify-between">
@@ -202,7 +213,7 @@ export function Navbar() {
                                                                 item.href.substring(1),
                                                             );
                                                         element?.scrollIntoView({
-                                                            behavior: "smooth",
+                                                            behavior: reduceMotion ? "auto" : "smooth",
                                                         });
                                                         setIsDrawerOpen(false);
                                                     }}
