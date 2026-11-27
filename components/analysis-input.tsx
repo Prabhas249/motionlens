@@ -65,6 +65,21 @@ export function AnalysisInput({
   const [capError, setCapError] = React.useState("");
   const fileRef = React.useRef<HTMLInputElement>(null);
   const shotRef = React.useRef<HTMLInputElement>(null);
+  // dragenter/dragleave fire for every child the pointer crosses, so the
+  // boolean used to flicker off while the pointer was still inside the zone.
+  const dragDepth = React.useRef(0);
+
+  // One entry point for both the picker and the drop zone: only video gets in,
+  // and anything else says why instead of failing at upload time.
+  function acceptFile(f: File | undefined | null) {
+    if (!f) return;
+    if (!f.type.startsWith("video/")) {
+      setCapError(`${f.type ? f.type.split("/")[0].toUpperCase() : "That"} files aren't clips — drop an mp4, mov or webm.`);
+      return;
+    }
+    setCapError("");
+    setFile(f);
+  }
 
   // object URL for the screenshot thumbnail (created once per file, revoked on change/unmount)
   const shotUrl = React.useMemo(
@@ -189,21 +204,40 @@ export function AnalysisInput({
   return (
     <div className="rounded-xl border bg-card p-3">
       <div
+        role="button"
+        tabIndex={0}
+        aria-label="Choose a clip to analyze"
         onClick={() => fileRef.current?.click()}
-        onDragOver={(e) => {
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            fileRef.current?.click();
+          }
+        }}
+        onDragEnter={(e) => {
           e.preventDefault();
+          dragDepth.current += 1;
           setDragging(true);
         }}
-        onDragLeave={() => setDragging(false)}
+        onDragOver={(e) => e.preventDefault()}
+        onDragLeave={(e) => {
+          e.preventDefault();
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          if (dragDepth.current === 0) setDragging(false);
+        }}
         onDrop={(e) => {
           e.preventDefault();
+          dragDepth.current = 0;
           setDragging(false);
-          const f = e.dataTransfer.files?.[0];
-          if (f) setFile(f);
+          acceptFile(e.dataTransfer.files?.[0]);
         }}
         className={cn(
-          "flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center transition",
-          dragging ? "border-primary bg-primary/5" : "hover:border-foreground/30 hover:bg-accent/40",
+          "flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed p-6 text-center",
+          "transition-[border-color,background-color] duration-150 ease-out",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+          dragging
+            ? "border-primary bg-primary/5"
+            : "hover:border-foreground/30 hover:bg-accent/40",
         )}
       >
         <UploadCloud className="size-6 text-muted-foreground" />
@@ -217,14 +251,19 @@ export function AnalysisInput({
         </p>
       )}
 
+      {capError && (
+        <p role="alert" className="mt-2 flex items-center gap-1.5 text-xs text-red-400">
+          <AlertCircle className="size-3.5 shrink-0" /> {capError}
+        </p>
+      )}
+
       <input
         ref={fileRef}
         type="file"
         accept="video/*"
         className="hidden"
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) setFile(f);
+          acceptFile(e.target.files?.[0]);
           e.target.value = "";
         }}
       />
