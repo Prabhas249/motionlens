@@ -47,6 +47,8 @@ function HoverVideo({ poster, video, title }: { poster: string; video: string; t
                     src={poster}
                     alt={title}
                     loading="lazy"
+                    decoding="async"
+                    draggable={false}
                     className="h-full w-full origin-[42%_42%] scale-[1.2] object-cover"
                 />
             )}
@@ -70,7 +72,9 @@ export const ExampleCard = ({ title, tag, credit, poster, video }: ExampleClip) 
                     src={poster}
                     alt={title}
                     loading="lazy"
-                    className="h-full w-full origin-[42%_42%] scale-[1.2] object-cover transition-transform duration-500 group-hover:scale-[1.24]"
+                    decoding="async"
+                    draggable={false}
+                    className="h-full w-full origin-[42%_42%] scale-[1.2] object-cover transition-transform duration-500 ease-out [@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.24]"
                 />
             )}
 
@@ -86,7 +90,9 @@ export const ExampleCard = ({ title, tag, credit, poster, video }: ExampleClip) 
             </p>
             <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">{credit}</span>
-                <span className="shrink-0 text-xs font-medium text-[#2A48F0] opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                {/* Visible by default: touch devices never fire hover, so a
+                    hover-only affordance is an invisible one. */}
+                <span className="shrink-0 text-xs font-medium text-[#2A48F0] transition-opacity duration-200 md:opacity-0 md:group-hover:opacity-100">
                     Recreate &rarr;
                 </span>
             </div>
