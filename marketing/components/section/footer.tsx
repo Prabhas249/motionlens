@@ -83,7 +83,7 @@ export function Footer() {
                                             className="group inline-flex cursor-pointer items-center justify-start gap-1 text-[15px]/snug text-muted-foreground"
                                         >
                                             <Link href={link.url}>{link.title}</Link>
-                                            <div className="flex size-4 translate-x-0 transform items-center justify-center rounded border border-border opacity-0 transition-all duration-300 ease-out group-hover:translate-x-1 group-hover:opacity-100">
+                                            <div className="flex size-4 translate-x-0 transform items-center justify-center rounded border border-border opacity-0 transition-[transform,opacity] duration-300 ease-out group-hover:translate-x-1 group-hover:opacity-100">
                                                 <ChevronRight className="h-3.5 w-3.5" />
                                             </div>
                                         </li>

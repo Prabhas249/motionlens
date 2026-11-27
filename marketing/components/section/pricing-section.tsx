@@ -118,7 +118,7 @@ export function PricingSection() {
                                                     asChild
                                                     variant="outline"
                                                     className={cn(
-                                                        "w-full cursor-pointer rounded-full transition-all duration-300 ease-in-out",
+                                                        "lift press w-full cursor-pointer rounded-full",
                                                         plan.name === "Pro"
                                                             ? "bg-primary text-primary-foreground hover:bg-primary/80 hover:scale-[1.02]"
                                                             : "bg-foreground text-primary-foreground hover:bg-foreground/80 hover:scale-[1.02]",
@@ -204,7 +204,7 @@ export function PricingSection() {
                                             asChild
                                             variant="outline"
                                             className={cn(
-                                                "w-full rounded-full border border-border bg-card text-secondary-foreground transition-all duration-300 ease-in-out hover:bg-accent hover:scale-[1.02]",
+                                                "lift press w-full rounded-full border border-border bg-card text-secondary-foreground hover:bg-accent",
                                                 freePlan.buttonColor,
                                             )}
                                         >
