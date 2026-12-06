@@ -1,61 +1,161 @@
-# MotionLens *(working name — see Naming)*
+# MotionLens
 
-**Turn any UI animation into an AI-ready Motion Blueprint.**
-The bridge between UI motion and AI coding agents (Claude Code, Cursor, etc.).
+<img src="docs/images/banner.png" alt="MotionLens — turn UI motion into agent-ready blueprints" width="100%" />
 
-Record/upload a short clip of an animation → AI watches it → you get a clean,
-structured **Motion Blueprint** (storyboard + timeline + spec + ready-to-paste
-agent prompt) that an AI coding agent can actually implement.
+[![Live](https://img.shields.io/badge/live-motionlens.dev-2A48F0?style=flat-square)](https://motionlens.dev)
+[![Next.js 16](https://img.shields.io/badge/Next.js-16-000?style=flat-square&logo=nextdotjs)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=fff)](https://www.typescriptlang.org)
+[![MCP](https://img.shields.io/badge/MCP-server-2A48F0?style=flat-square)](https://modelcontextprotocol.io)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2A48F0?style=flat-square)](LICENSE)
+
+**AI coding agents are great at static UI and bad at motion.** You can't paste a
+video into Claude Code, and "make it feel like Apple" just makes the model guess.
+
+MotionLens watches the motion instead. Record a short clip (or point it at a live
+site) and it returns a **Motion Blueprint** — storyboard, beat-by-beat
+choreography, timings, easing, per-element specs, and ready-to-paste Framer
+Motion / CSS / GSAP — that an agent can actually build from.
 
 > We don't generate animations. We generate **understanding**.
 
 ---
 
-## Status (June 21, 2026)
-- ✅ Strategy, model, pricing, margins, v1 scope — all locked (validated by 4 AIs).
-- 🔨 Building v1. Next action: get one Gemini call working on one test video.
+## See it
 
-## Repo layout (monorepo — everything in ONE repo)
-```
-motionlens/
-  app/  components/  lib/  hooks/  mcp/   ← the PRODUCT (dashboard + API + engine)
-    app/api/                              ← backend: analyze · generate-code · chat
-  docs/                                   ← strategy · pricing · build plan
-  landing/                                ← the marketing site (its own Next.js app)
+<table>
+<tr>
+<td width="50%"><img src="docs/images/home-hero.png" alt="MotionLens landing page" /></td>
+<td width="50%"><img src="docs/images/home-examples.png" alt="Gallery of UI animations decoded into blueprints" /></td>
+</tr>
+<tr>
+<td align="center"><sub>Any clip becomes a blueprint. No manual annotation.</sub></td>
+<td align="center"><sub>Real analyses, published as an open gallery.</sub></td>
+</tr>
+</table>
+
+<img src="docs/images/animation-detail.png" alt="A decoded animation: choreography, storyboard, and code tabs" />
+
+Each analysis is a small, linkable page: the source clip, the choreography beat
+by beat, the storyboard frames with annotations, and the implementation in four
+frameworks. See one: [Linear's hero animation, decoded](https://motionlens.dev/animations/linear-app-hero-animation).
+
+---
+
+## How it works
+
+| Step | What happens |
+| --- | --- |
+| **1. Capture** | Upload a clip, or give it a URL — a headless Chromium records the live page. |
+| **2. Sample** | ffmpeg extracts keyframes, motion energy and scene cuts; frames are annotated for what actually moved. |
+| **3. Read** | Gemini vision reads the sequence: what moved, in what order, with what curve. |
+| **4. Ship** | You get a storyboard, a timeline, a spec, and code for Framer Motion, CSS, GSAP or React Native — plus one prompt an agent can consume whole. |
+
+Two modes: **Standard** (the full annotated read, ~2 credits) and **Precision**
+(a deep multi-pass read of one short interaction, ~3 credits).
+
+### What's in a blueprint
+
+```jsonc
+{
+  "summary": "A staggered card entrance: container fades, then items lift in.",
+  "trigger": "on mount",
+  "timeline": [{ "t": 0, "element": "card", "opacity": [0, 1], "duration": 420 }],
+  "beats": [{ "order": 1, "what": "container fades in", "easing": "ease-out" }],
+  "elements": [{ "name": "card", "from": { "y": 12, "opacity": 0 }, "easing": "cubic-bezier(0.23,1,0.32,1)" }],
+  "storyboard": [{ "t": 0.2, "caption": "cards begin to lift" }],
+  "agentPrompt": "Implement …"
+}
 ```
 
-## Run locally
+---
+
+## Use it from your agent (MCP)
+
+MotionLens runs a hosted MCP endpoint — nothing to install.
+
 ```bash
-# product (dashboard + backend)
-npm install && npm run dev
-
-# landing site
-cd landing && npm install && npm run dev
+claude mcp add --transport http motionlens https://motionlens.dev/api/mcp \
+  --header "Authorization: Bearer YOUR_API_KEY"
 ```
-Each app is self-contained (its own `package.json`). For the product, copy `.env.local.example` → `.env.local` and add your `GEMINI_API_KEY`.
 
-## The one-liner pitch
-"Stop describing animations. Show them." — Upload any UI animation (web **or** app),
-get a Motion Blueprint your AI coding agent gets right.
+Then, in plain language:
 
-## Why it exists
-AI coding agents are great at static code but **bad at motion**. You can't paste a
-video into Claude Code, and "make it smooth like Apple" makes it guess. MotionLens
-watches the motion and hands the agent a precise, framework-agnostic description.
+```text
+> analyze the first 10 seconds of https://feather.computer with MotionLens
+  in precision mode, then recreate the hero animation in Framer Motion
+```
 
-## Docs
-- [`docs/PRODUCT.md`](docs/PRODUCT.md) — problem, solution, the 7 outputs, flow, moat, Blueprint format + Gemini prompt
-- [`docs/MODEL-PRICING-MARGINS.md`](docs/MODEL-PRICING-MARGINS.md) — model choice, pricing, margins, scale projections
-- [`docs/BUILD-PLAN.md`](docs/BUILD-PLAN.md) — v1 scope, day-by-day plan, Day-1 code, benchmark + validation plan
+Cursor and other MCP clients take the same URL and header in `mcp.json`. API
+keys are created from **MCP** in the app sidebar; there is also a REST surface
+at [`/api/analyze`](https://motionlens.dev/api-reference).
 
-## Stack (planned)
-Next.js (Vercel) · Gemini API (`gemini-3-flash`) · ffmpeg · Supabase (auth/db) ·
-Lemon Squeezy / Paddle (payments, Merchant-of-Record) · MCP server (later).
+---
 
-## Buyer
-Indie devs / vibe-coders / frontend & mobile devs on Claude Code & Cursor
-(React, React Native, Flutter, SwiftUI, Jetpack Compose). **Not** agencies/enterprise.
+## Run it locally
 
-## Naming
-Working name **MotionLens**. Not finally locked. Alternatives: Choreo, Cue, MotionBrief.
-Rule: grab whatever domain/handle is free, decide in 10 minutes, don't agonize.
+```bash
+git clone https://github.com/Prabhas249/motionlens.git
+cd motionlens
+npm install
+cp .env.local.example .env.local   # add GEMINI_API_KEY
+npm run dev                        # http://localhost:3000
+```
+
+That is enough for the engine and the marketing site. The full app (accounts,
+credits, billing, storage) also needs:
+
+| Variable | Used for |
+| --- | --- |
+| `GEMINI_API_KEY` | Vision analysis ([AI Studio key](https://aistudio.google.com)) |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Auth, profiles, analyses, API keys |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Clip + storyboard storage (Cloudflare R2) |
+| `DODO_API_KEY`, `DODO_PRODUCT_PRO`, `DODO_PRODUCT_STUDIO`, `DODO_WEBHOOK_SECRET`, `DODO_API_BASE` | Subscriptions and credits |
+| `NEXT_PUBLIC_GA_ID` | Optional analytics |
+
+Scripts:
+
+```bash
+npm run dev        # dev server
+npm run build      # production build
+npm run typecheck  # tsc --noEmit (strict)
+```
+
+---
+
+## Repo layout
+
+```
+app/
+  (marketing)/     landing, docs, blog, gallery, changelog
+  (app)/           dashboard, analysis, MCP keys, settings, auth
+  api/             analyze · generate-code · chat · history · keys · mcp · webhooks
+components/        product UI (blueprint view, dropzone, MCP console, chat)
+marketing/         marketing-only components, config and sections
+lib/               engine plumbing: r2, ffmpeg, supabase, safe-url, record-url
+  safe-url.ts      SSRF guard for every URL the server fetches or records
+mcp/               standalone MCP client package
+docs/              product, pricing and build-plan notes
+styles/            shared motion primitives (easings, durations, press states)
+```
+
+## Stack
+
+Next.js 16 (App Router, RSC) · TypeScript strict · Tailwind v4 · shadcn/ui ·
+motion · Gemini via the Vercel AI SDK · Supabase (auth + Postgres + RLS) ·
+Cloudflare R2 · ffmpeg + headless Chromium · Dodo Payments · MCP.
+
+## Status
+
+MotionLens is a live, paid product; this repo is the same codebase, published so
+the engine is inspectable. Expect fast-moving work: the gallery is generated
+from real analyses, the MCP server is public, and the security model for
+outbound URLs and object keys is written down in [`SECURITY.md`](SECURITY.md).
+
+- [Changelog](https://motionlens.dev/changelog)
+- [Documentation](https://motionlens.dev/docs)
+- Bugs and ideas: [open an issue](https://github.com/Prabhas249/motionlens/issues)
+
+## License
+
+[MIT](LICENSE) for the code in this repository. The hosted service, the
+MotionLens name and the brand assets are not part of that grant.
