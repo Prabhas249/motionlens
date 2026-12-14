@@ -4,6 +4,10 @@ Stars and signups come from the same place: someone sees a real analysis whose
 result they wanted for their own project. Everything here is in service of that
 one artifact.
 
+Paste-ready copy for each channel — Show HN, X, Reddit, Product Hunt, dev.to and
+the MCP directory cards — is in [LAUNCH.md](LAUNCH.md). This file is the strategy;
+that one is the text.
+
 ## The asset to lead with
 
 `https://motionlens.dev/animations/linear-app-hero-animation` — a decoded hero with
