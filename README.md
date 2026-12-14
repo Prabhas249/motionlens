@@ -6,6 +6,8 @@
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-000?style=flat-square&logo=nextdotjs)](https://nextjs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=fff)](https://www.typescriptlang.org)
 [![MCP](https://img.shields.io/badge/MCP-server-2A48F0?style=flat-square)](https://modelcontextprotocol.io)
+[![npm](https://img.shields.io/npm/v/motionlens-mcp?style=flat-square&color=2A48F0)](https://www.npmjs.com/package/motionlens-mcp)
+[![CI](https://github.com/Prabhas249/motionlens/actions/workflows/ci.yml/badge.svg)](https://github.com/Prabhas249/motionlens/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2A48F0?style=flat-square)](LICENSE)
 
 **AI coding agents are great at static UI and bad at motion.** You can't paste a

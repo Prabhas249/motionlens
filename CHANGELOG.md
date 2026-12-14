@@ -2,6 +2,28 @@
 
 Notable changes to MotionLens. Dates are the date a change landed on `main`.
 
+## v1.0.1 — 2026-12-14
+
+### Fixed
+
+- `motionlens-mcp@1.0.1`: local clips are now staged in R2 via a presigned upload
+  and analysed by `clipKey`. 1.0.0 posted raw video and failed with 400 (`953d843`).
+- `/api/analyze` returned an HTML 500 in production because `sharp` was imported
+  at module scope; it is now loaded on demand and traced into the function
+  (`65f3d4e`, `fec9a5e`).
+- `/docs` 404 caused by an unanchored `.vercelignore` entry (`07b2604`).
+
+### Added
+
+- `GET /api/health` reports engine native dependencies (`79539e3`).
+- Scoped API keys accepted on `/api/generate-code` and `/api/clip-upload-url`.
+- CI now builds the `mcp/` package on every PR.
+
+### Housekeeping
+
+- Removed stray local files (`package.json.bak`, a demo HTML, local agent tooling)
+  from the repo.
+
 ## v1.0.0 — 2026-12-14
 
 First tagged release: the product that runs at [motionlens.dev](https://motionlens.dev),
