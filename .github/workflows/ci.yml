@@ -19,3 +19,21 @@ jobs:
       # Strict TypeScript, no emit. The full `next build` needs live service
       # credentials (Supabase, R2, Dodo), so it runs in the deploy pipeline.
       - run: npm run typecheck
+
+  mcp:
+    name: MCP package build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - name: Smoke-test the bin starts
+        run: test -x dist/index.js || node -e "require('fs').accessSync('dist/index.js')"

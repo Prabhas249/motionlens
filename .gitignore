@@ -12,3 +12,10 @@ motionlens-output/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Local agent tooling
+.claude/
+.agents/
+.conductor/
+skills-lock.json
+*.bak
