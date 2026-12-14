@@ -261,7 +261,7 @@ Two tools:
 Long outputs are written to files so they don't flood the agent's context.
 ```
 
-**Transport:** HTTP (`https://motionlens.dev/api/mcp`) · **Auth:** `Authorization: Bearer <API key from /settings>`
+**Transport:** HTTP (`https://motionlens.dev/api/mcp`) · **stdin package:** `npx -y motionlens-mcp` · **Auth:** `Authorization: Bearer <API key from /settings>`
 
 | Directory | Where to submit |
 | --- | --- |

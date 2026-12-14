@@ -103,6 +103,33 @@ export default function DocsPage() {
                     </Link>{" "}
                     for parameters and response shapes.
                 </p>
+                <p>
+                    Two ways to connect. <strong className="text-foreground">Hosted</strong> — nothing
+                    installed, best for Claude Code and any client that speaks HTTP:
+                </p>
+                <pre className="overflow-x-auto rounded-lg border border-border bg-[#0b0b0c] p-4 font-mono text-[12px] leading-relaxed text-neutral-300">
+                    {`claude mcp add --transport http motionlens https://motionlens.dev/api/mcp \\
+  --header "Authorization: Bearer YOUR_API_KEY"`}
+                </pre>
+                <p>
+                    <strong className="text-foreground">Local</strong> — for editors that only speak
+                    stdio, or when the clip is a file on disk rather than a URL:
+                </p>
+                <pre className="overflow-x-auto rounded-lg border border-border bg-[#0b0b0c] p-4 font-mono text-[12px] leading-relaxed text-neutral-300">
+                    {`claude mcp add motionlens --env MOTIONLENS_API_KEY=YOUR_API_KEY \\
+  -- npx -y motionlens-mcp`}
+                </pre>
+                <p>
+                    Both need a key from <strong className="text-foreground">MCP</strong> in the app
+                    sidebar. The local package is{" "}
+                    <a
+                        href="https://www.npmjs.com/package/motionlens-mcp"
+                        className="font-medium text-[#2A48F0] hover:underline"
+                    >
+                        motionlens-mcp
+                    </a>{" "}
+                    on npm; it installs Chromium on the first live-URL recording, not at install time.
+                </p>
             </Section>
 
             <Section title="Credits & plans">

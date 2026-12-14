@@ -128,7 +128,15 @@ export default function ApiReferencePage() {
                 <p>
                     The MCP server authenticates against your MotionLens account; each analysis
                     consumes credits by mode (Standard 2 · Precision 3). Failed analyses are refunded
-                    automatically. Need higher throughput? Reach us at{" "}
+                    automatically. Keys are revocable per client, and the same key authenticates the
+                    hosted endpoint and the local{" "}
+                    <a
+                        href="https://www.npmjs.com/package/motionlens-mcp"
+                        className="font-medium text-[#2A48F0] hover:underline"
+                    >
+                        motionlens-mcp
+                    </a>{" "}
+                    package. Need higher throughput? Reach us at{" "}
                     <a
                         href="mailto:support@motionlens.dev"
                         className="font-medium text-[#2A48F0] hover:underline"
