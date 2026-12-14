@@ -2,6 +2,10 @@
 
 Notable changes to MotionLens. Dates are the date a change landed on `main`.
 
+## Unreleased
+
+- README quick start, Cursor/Claude Desktop config, contributing section; CONTRIBUTING first-PR guide; Code of Conduct.
+
 ## v1.0.1 — 2026-12-14
 
 ### Fixed
