@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 // deliberately small.
 export async function GET() {
   const checks: Record<string, "ok" | "unavailable"> = {};
+  let reason = "";
 
   try {
     const sharp = (await import("sharp")).default;
@@ -20,6 +21,9 @@ export async function GET() {
     checks.sharp = "ok";
   } catch (e) {
     checks.sharp = "unavailable";
+    // Truncated and package-level only: this is the one line that tells a
+    // maintainer whether the native binary is missing or failing to load.
+    reason = String((e as Error)?.message ?? e).split("\n")[0].slice(0, 160);
     console.error("health: sharp failed to load", e);
   }
 
@@ -36,6 +40,7 @@ export async function GET() {
     {
       ok,
       ...checks,
+      ...(reason ? { reason } : {}),
       commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "local",
     },
     { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } },

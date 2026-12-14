@@ -9,6 +9,9 @@ const nextConfig = {
   serverExternalPackages: ["ffmpeg-static", "@sparticuz/chromium", "puppeteer-core", "sharp"],
   outputFileTracingIncludes: {
     "/api/analyze": ["./node_modules/ffmpeg-static/**", "./node_modules/sharp/**", "./node_modules/@img/**"],
+    // The health probe imports sharp itself to prove the binary is present, so
+    // it needs the same packages traced into its own function.
+    "/api/health": ["./node_modules/sharp/**", "./node_modules/@img/**"],
     // analyze_url records pages with headless chromium, then assembles the mp4
     // with ffmpeg — both binaries must ride along in the MCP function bundle.
     "/api/mcp": ["./node_modules/ffmpeg-static/**", "./node_modules/@sparticuz/chromium/**"],
