@@ -10,13 +10,13 @@ const MODEL = "gemini-3-flash-preview";
 
 const FRAMEWORK_HINTS: Record<string, string> = {
   "Framer Motion":
-    "Use Framer Motion (`motion/react`). Stagger via a parent `variants` with `staggerChildren`/`delayChildren` (or per-element `transition.delay`). Use the EXACT cubic-bezier array for easing. Combine opacity+translate+scale on one element into ONE animate/variant. For shared-element transitions use `layoutId`. For carousels/counters/loops use state + `useEffect`/`AnimatePresence`/`repeat:Infinity`.",
+    "Use Framer Motion (`motion/react`). Stagger via a parent `variants` with `staggerChildren`/`delayChildren` (or per-element `transition.delay`). Use the EXACT cubic-bezier array for easing. Combine opacity+translate+scale on one element into ONE animate/variant. For shared-element transitions use `layoutId`. For carousels/counters/loops use state + `useEffect`/`AnimatePresence`/`repeat:Infinity`. Include a reduced-motion path via `useReducedMotion()`: keep opacity, drop transform movement.",
   CSS:
-    "Use plain CSS `@keyframes` + `animation` with `animation-delay` for stagger. `transform` for translate/scale/rotate, `opacity` for fades. One coherent keyframe set per element; group simultaneous property changes into the same keyframes. Loops via `animation-iteration-count:infinite`.",
+    "Use plain CSS `@keyframes` + `animation` with `animation-delay` for stagger. `transform` for translate/scale/rotate, `opacity` for fades. One coherent keyframe set per element; group simultaneous property changes into the same keyframes. Loops via `animation-iteration-count:infinite`. Wrap movement in `@media (prefers-reduced-motion: reduce)` so the animation degrades to an opacity change.",
   GSAP:
-    "Use a single `gsap.timeline()`. Concurrent tweens at the SAME position label (`'<'` or absolute time); sequential ones after. Exact durations/eases. Loops via `repeat:-1`.",
+    "Use a single `gsap.timeline()`. Concurrent tweens at the SAME position label (`'<'` or absolute time); sequential ones after. Exact durations/eases. Loops via `repeat:-1`. Build the timeline inside `gsap.matchMedia()` with a reduce branch that only fades.",
   Tailwind:
-    "React + Tailwind. Use `motion/react` for richer motion; small inline `<style>` keyframes for simple cases. Keep classes minimal and readable.",
+    "React + Tailwind. Use `motion/react` for richer motion; small inline `<style>` keyframes for simple cases. Keep classes minimal and readable. Use `useReducedMotion()` for the `motion/react` half.",
 };
 
 const stripFences = (s: string) =>
@@ -85,7 +85,7 @@ export async function POST(req: Request) {
     `pick a tasteful default and mark it with a brief inline comment.\n` +
     `5. Combine multi-property changes on one element into ONE animation (opacity+translate+scale together).\n` +
     `6. COMPLETE + runnable: every element from "elements", laid out to match the frames + "spatial"/"anchor", full timeline.\n` +
-    `7. ${hint}\n\n` +
+    `7. ACCESSIBLE BY DEFAULT: include a real \`prefers-reduced-motion: reduce\` branch (the namespace below says which). It keeps the content visible and readable — opacity/colour may change, transform and filter movement may not.\n` + `8. ${hint}\n\n` +
     `Output ONLY the code — no prose, no markdown fences.\n\n` +
     `MOTION BLUEPRINT (JSON — source of truth for motion):\n${bpJson}` +
     (agentPrompt ? `\n\nBlueprint's agent_prompt (guidance; JSON wins on specifics):\n${agentPrompt}` : "") +
@@ -122,7 +122,7 @@ export async function POST(req: Request) {
     `3. EXACT VALUES — from→to, durations, delays, stagger, easing match the blueprint exactly; no contradicting guesses.\n` +
     `4. PATTERN — each motion's "purpose" is built as the right COMPONENT (rotating carousel = auto-advancing; counter = animated number; infinite/ambient = seamless repeat; shared-element = morph/layoutId), NOT a flat tween.\n` +
     `5. FIDELITY — colors, sizes, fonts, spacing, radii, shadows, and layout MATCH WHAT YOU SEE IN THE FRAMES, not generic placeholders.\n` +
-    `6. RUNNABLE — complete, self-contained, correct imports, no TODOs/placeholders.\n` +
+    `6. RUNNABLE — complete, self-contained, correct imports, no TODOs/placeholders.\n` + `7. ACCESSIBILITY — a real reduced-motion branch is present, and nothing is left invisible or unpositioned when it runs.\n` +
     `Apply every fix. If the draft is already correct on a point, keep it. Output ONLY the corrected code — no prose, no markdown fences.\n\n` +
     `MOTION BLUEPRINT (JSON):\n${bpJson}\n\nFIRST-DRAFT ${framework} CODE TO AUDIT & FIX:\n${draftCode}` +
     frameNote;

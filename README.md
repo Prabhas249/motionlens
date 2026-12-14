@@ -149,12 +149,14 @@ Cloudflare R2 · ffmpeg + headless Chromium · Dodo Payments · MCP.
 Tracked as issues — [`good first issue`](https://github.com/Prabhas249/motionlens/labels/good%20first%20issue)
 is a real entry point, not decoration:
 
-- [ ] Gallery filters (framework, motion type, mode)
-- [ ] Export a blueprint as Markdown or JSON from the dashboard
-- [ ] Cache identical clips by content hash to cut analysis cost
-- [ ] Generated code should honour `prefers-reduced-motion` by default
-- [ ] Keyboard nudge for storyboard corrections
-- [ ] REST error codes + a copy-paste `curl` example
+- [ ] [Gallery filters — framework, motion type, mode](https://github.com/Prabhas249/motionlens/issues/1)
+- [ ] [Export a blueprint as Markdown or JSON](https://github.com/Prabhas249/motionlens/issues/2)
+- [ ] [Cache identical clips by content hash to cut analysis cost](https://github.com/Prabhas249/motionlens/issues/3)
+- [x] [Generated code honours `prefers-reduced-motion` by default](https://github.com/Prabhas249/motionlens/issues/4)
+- [ ] [Keyboard nudge for storyboard corrections](https://github.com/Prabhas249/motionlens/issues/5)
+- [ ] [REST error codes and a copy-paste `curl` example](https://github.com/Prabhas249/motionlens/issues/6)
+- [ ] [MCP: `analyze_clip` accepts a local file](https://github.com/Prabhas249/motionlens/issues/7)
+- [ ] [Storyboard: per-frame timestamp and hold duration](https://github.com/Prabhas249/motionlens/issues/8)
 
 ## Status
 
