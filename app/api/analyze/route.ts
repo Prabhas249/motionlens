@@ -4,7 +4,7 @@ import { createClient as createAdmin } from "@supabase/supabase-js";
 import { userIdFromApiKey, adminClient } from "@/lib/api-key";
 import { r2GetBytes, r2Put, r2Delete, isSafeKey } from "@/lib/r2";
 import { FFMPEG } from "@/lib/ffmpeg";
-import sharp from "sharp";
+import { getSharp } from "@/lib/sharp";
 import { writeFile, readFile, unlink, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -513,6 +513,7 @@ function arrowSvg(x1: number, y1: number, x2: number, y2: number, color: string)
 // Sample average luminance so the ink CONTRASTS with the frame (60fps adapts: black on light, light on dark).
 async function inkFor(framePath: string): Promise<{ ink: string; halo: string }> {
   try {
+    const sharp = await getSharp();
     const st = await sharp(framePath).stats();
     const c = st.channels;
     const lum = c.length >= 3 ? 0.299 * c[0].mean + 0.587 * c[1].mean + 0.114 * c[2].mean : c[0]?.mean ?? 128;
@@ -530,6 +531,7 @@ async function annotateFrame(
   ann: { bbox?: number[]; arrow?: string; title?: string },
 ): Promise<string | null> {
   try {
+    const sharp = await getSharp();
     const meta = await sharp(framePath).metadata();
     const W = meta.width || 360;
     const H = meta.height || 200;
@@ -946,6 +948,7 @@ type PlanFrame = { clip_time_s?: number | string; annotations?: Ann[] };
 // Tiny perceptual fingerprint (16x16 greyscale) to drop near-identical frames.
 async function fingerprint(framePath: string): Promise<Buffer | null> {
   try {
+    const sharp = await getSharp();
     return await sharp(framePath).greyscale().resize(16, 16, { fit: "fill" }).raw().toBuffer();
   } catch {
     return null;

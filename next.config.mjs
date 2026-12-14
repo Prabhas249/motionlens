@@ -3,9 +3,12 @@ const nextConfig = {
   // Vercel's serverless runtime has no ffmpeg. Keep ffmpeg-static external (don't
   // bundle its JS) AND force its binary to be traced into the function bundle so
   // storyboard frames, motion-energy and clip compression run in production.
-  serverExternalPackages: ["ffmpeg-static", "@sparticuz/chromium", "puppeteer-core"],
+  // sharp ships platform-specific native binaries as optional dependencies
+  // (@img/sharp-linux-x64). Left to the bundler they can be dropped from the
+  // function, and a route that imports sharp then fails to evaluate at all.
+  serverExternalPackages: ["ffmpeg-static", "@sparticuz/chromium", "puppeteer-core", "sharp"],
   outputFileTracingIncludes: {
-    "/api/analyze": ["./node_modules/ffmpeg-static/**"],
+    "/api/analyze": ["./node_modules/ffmpeg-static/**", "./node_modules/sharp/**", "./node_modules/@img/**"],
     // analyze_url records pages with headless chromium, then assembles the mp4
     // with ffmpeg — both binaries must ride along in the MCP function bundle.
     "/api/mcp": ["./node_modules/ffmpeg-static/**", "./node_modules/@sparticuz/chromium/**"],
