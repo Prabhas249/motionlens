@@ -10,13 +10,18 @@
 [![CI](https://github.com/Prabhas249/motionlens/actions/workflows/ci.yml/badge.svg)](https://github.com/Prabhas249/motionlens/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2A48F0?style=flat-square)](LICENSE)
 
-**AI coding agents are great at static UI and bad at motion.** You can't paste a
-video into Claude Code, and "make it feel like Apple" just makes the model guess.
+**Your AI agent can build a page. It can't watch an animation.**
+Paste a video into Claude Code and nothing happens; ask for "the Linear hero
+feel" and the model guesses — wrong duration, wrong easing, wrong order.
 
-MotionLens watches the motion instead. Record a short clip (or point it at a live
-site) and it returns a **Motion Blueprint** — storyboard, beat-by-beat
-choreography, timings, easing, per-element specs, and ready-to-paste Framer
-Motion / CSS / GSAP — that an agent can actually build from.
+MotionLens is the missing eye. Give it a short clip or a live URL and it
+returns a **Motion Blueprint**: what moved, in what order, for how long, on
+which curve — plus ready-to-paste **Framer Motion, CSS, GSAP and React Native**
+code. Your agent reads the blueprint and builds the real thing.
+
+```text
+clip.mp4 / URL  ──▶  MotionLens  ──▶  storyboard · timings · easing · code  ──▶  your agent ships it
+```
 
 > We don't generate animations. We generate **understanding**.
 
