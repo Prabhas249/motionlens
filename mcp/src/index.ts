@@ -55,17 +55,43 @@ async function getAnalysis(
   includeStoryboard: boolean,
   screenshot?: Buffer | null,
 ): Promise<{ blueprint: Blueprint; frames: Frame[] }> {
+  // Resolve the key before the request so a missing key reports itself instead of
+  // being re-wrapped as "couldn't reach the engine".
+  const headers = authHeaders();
+
+  // The engine never accepts raw bytes in the analyze call — Vercel caps function
+  // bodies at 4.5MB, so clips go straight to R2 through a presigned PUT and the
+  // analyze call only carries the object key.
+  let clipKey: string;
+  try {
+    const presign = await fetch(`${API}/api/clip-upload-url`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    if (!presign.ok) {
+      throw new Error(`upload-url failed (${presign.status}): ${await presign.text().catch(() => "")}`);
+    }
+    const { url, key } = (await presign.json()) as { url?: string; key?: string };
+    if (!url || !key) throw new Error("the engine returned no upload URL");
+    clipKey = key;
+    const put = await fetch(url, {
+      method: "PUT",
+      headers: { "Content-Type": mimeFor(name) },
+      body: new Uint8Array(buf),
+    });
+    if (!put.ok) throw new Error(`clip upload failed (${put.status})`);
+  } catch (e) {
+    throw new Error(`Couldn't upload the clip to ${API}: ${(e as Error).message}`);
+  }
+
   const form = new FormData();
-  form.append("video", new Blob([new Uint8Array(buf)], { type: mimeFor(name) }), name);
+  form.append("clipKey", clipKey);
   form.append("mode", mode);
   // Final-frame screenshot companion → exact colors/sizes/positions (fixes video's literal-accuracy gap).
   if (screenshot) {
     form.append("screenshot", new Blob([new Uint8Array(screenshot)], { type: "image/png" }), "final.png");
   }
-
-  // Resolve the key before the request so a missing key reports itself instead of
-  // being re-wrapped as "couldn't reach the engine".
-  const headers = authHeaders();
 
   const ac = new AbortController();
   let res: Response;
@@ -287,7 +313,7 @@ async function runAnalysis(
   return { content };
 }
 
-const server = new McpServer({ name: "motionlens", version: "1.0.0" });
+const server = new McpServer({ name: "motionlens", version: "1.0.1" });
 
 server.tool(
   "analyze_video",

@@ -25,16 +25,44 @@ const mimeFor = (name) => EXT_MIME[name.match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toLower
 // POST to /api/analyze and read the NDJSON stream. Always grab the blueprint; if `includeStoryboard`,
 // also wait for the frames line (storyboard keyframes), otherwise abort early for speed.
 async function getAnalysis(buf, name, mode, includeStoryboard, screenshot) {
+    // Resolve the key before the request so a missing key reports itself instead of
+    // being re-wrapped as "couldn't reach the engine".
+    const headers = authHeaders();
+    // The engine never accepts raw bytes in the analyze call — Vercel caps function
+    // bodies at 4.5MB, so clips go straight to R2 through a presigned PUT and the
+    // analyze call only carries the object key.
+    let clipKey;
+    try {
+        const presign = await fetch(`${API}/api/clip-upload-url`, {
+            method: "POST",
+            headers: { ...headers, "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+        });
+        if (!presign.ok) {
+            throw new Error(`upload-url failed (${presign.status}): ${await presign.text().catch(() => "")}`);
+        }
+        const { url, key } = (await presign.json());
+        if (!url || !key)
+            throw new Error("the engine returned no upload URL");
+        clipKey = key;
+        const put = await fetch(url, {
+            method: "PUT",
+            headers: { "Content-Type": mimeFor(name) },
+            body: new Uint8Array(buf),
+        });
+        if (!put.ok)
+            throw new Error(`clip upload failed (${put.status})`);
+    }
+    catch (e) {
+        throw new Error(`Couldn't upload the clip to ${API}: ${e.message}`);
+    }
     const form = new FormData();
-    form.append("video", new Blob([new Uint8Array(buf)], { type: mimeFor(name) }), name);
+    form.append("clipKey", clipKey);
     form.append("mode", mode);
     // Final-frame screenshot companion → exact colors/sizes/positions (fixes video's literal-accuracy gap).
     if (screenshot) {
         form.append("screenshot", new Blob([new Uint8Array(screenshot)], { type: "image/png" }), "final.png");
     }
-    // Resolve the key before the request so a missing key reports itself instead of
-    // being re-wrapped as "couldn't reach the engine".
-    const headers = authHeaders();
     const ac = new AbortController();
     let res;
     try {
@@ -243,7 +271,7 @@ async function runAnalysis(buf, name, mode, fw, wantStoryboard, saveDir, screens
     }
     return { content };
 }
-const server = new McpServer({ name: "motionlens", version: "1.0.0" });
+const server = new McpServer({ name: "motionlens", version: "1.0.1" });
 server.tool("analyze_video", "Analyze a local UI-animation video (mp4/mov/webm). Writes a Motion Blueprint + ready-to-paste recreation code to files (so nothing truncates), and returns a summary, the saved file paths, a short code preview, and the storyboard keyframe images. Use this to understand or recreate an animation from a clip on disk.", {
     path: z.string().describe("Absolute path to the video file on the user's machine."),
     mode: z

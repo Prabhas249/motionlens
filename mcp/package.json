@@ -1,7 +1,7 @@
 {
   "name": "motionlens-mcp",
-  "version": "1.0.0",
-  "description": "MCP server for MotionLens — turn any UI animation into a Motion Blueprint and agent-ready code.",
+  "version": "1.0.1",
+  "description": "MCP server for MotionLens \u2014 turn any UI animation into a Motion Blueprint and agent-ready code.",
   "type": "module",
   "bin": {
     "motionlens-mcp": "dist/index.js"
