@@ -20,6 +20,22 @@ Motion / CSS / GSAP — that an agent can actually build from.
 
 > We don't generate animations. We generate **understanding**.
 
+### Quick start (60 seconds)
+
+1. Get an API key: sign in at [motionlens.dev](https://motionlens.dev) → **MCP** in the sidebar.
+2. Add it to your agent:
+
+   ```bash
+   # Claude Code — local clips and URLs (stdio, via npm)
+   claude mcp add motionlens --env MOTIONLENS_API_KEY=YOUR_API_KEY -- npx -y motionlens-mcp
+   ```
+
+3. Ask: *"Analyze ./hero.mp4 with MotionLens and rebuild it in Framer Motion."*
+
+No key yet? Browse [finished blueprints in the gallery](https://motionlens.dev/animations) — no account needed.
+
+If MotionLens saves you time, a ⭐ helps other developers find it.
+
 ---
 
 ## See it
@@ -98,7 +114,21 @@ the same engine ships as an npm package:
 claude mcp add motionlens --env MOTIONLENS_API_KEY=YOUR_API_KEY -- npx -y motionlens-mcp
 ```
 
-See [`mcp/README.md`](mcp/README.md) for the Cursor/Claude Desktop config.
+Cursor (`~/.cursor/mcp.json`) and Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "motionlens": {
+      "command": "npx",
+      "args": ["-y", "motionlens-mcp"],
+      "env": { "MOTIONLENS_API_KEY": "YOUR_API_KEY" }
+    }
+  }
+}
+```
+
+More options in [`mcp/README.md`](mcp/README.md).
 
 ---
 
@@ -166,8 +196,19 @@ is a real entry point, not decoration:
 - [x] [Generated code honours `prefers-reduced-motion` by default](https://github.com/Prabhas249/motionlens/issues/4)
 - [ ] [Keyboard nudge for storyboard corrections](https://github.com/Prabhas249/motionlens/issues/5)
 - [ ] [REST error codes and a copy-paste `curl` example](https://github.com/Prabhas249/motionlens/issues/6)
-- [ ] [MCP: `analyze_clip` accepts a local file](https://github.com/Prabhas249/motionlens/issues/7)
+- [ ] [Hosted MCP: accept a local file (the npm package already does)](https://github.com/Prabhas249/motionlens/issues/7)
 - [ ] [Storyboard: per-frame timestamp and hold duration](https://github.com/Prabhas249/motionlens/issues/8)
+
+## Contributing
+
+Outside contributions are welcome and credited in the [changelog](CHANGELOG.md).
+You don't need any service credentials to make a useful first PR:
+
+1. Pick a [`good first issue`](https://github.com/Prabhas249/motionlens/labels/good%20first%20issue) and comment that you're on it.
+2. `npm install && npm run typecheck` — that's the same gate CI runs.
+3. Open a PR; expect a review within a couple of days.
+
+Questions or ideas: [Discussions](https://github.com/Prabhas249/motionlens/discussions). Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Status
 
