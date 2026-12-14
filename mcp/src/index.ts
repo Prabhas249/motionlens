@@ -8,7 +8,21 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-const API = (process.env.MOTIONLENS_API_URL || "http://localhost:3000").replace(/\/$/, "");
+const API = (process.env.MOTIONLENS_API_URL || "https://motionlens.dev").replace(/\/$/, "");
+
+// Programmatic callers have no session cookie, so every request carries a scoped
+// API key instead. Create one at https://motionlens.dev/settings (MCP section).
+const KEY = process.env.MOTIONLENS_API_KEY || "";
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  if (!KEY) {
+    throw new Error(
+      "MOTIONLENS_API_KEY is not set. Create a key at https://motionlens.dev/settings " +
+        'and add it to your MCP client config: "env": { "MOTIONLENS_API_KEY": "mlk_..." }',
+    );
+  }
+  return { ...extra, Authorization: `Bearer ${KEY}` };
+}
 
 type Blueprint = {
   summary?: string;
@@ -49,10 +63,14 @@ async function getAnalysis(
     form.append("screenshot", new Blob([new Uint8Array(screenshot)], { type: "image/png" }), "final.png");
   }
 
+  // Resolve the key before the request so a missing key reports itself instead of
+  // being re-wrapped as "couldn't reach the engine".
+  const headers = authHeaders();
+
   const ac = new AbortController();
   let res: Response;
   try {
-    res = await fetch(`${API}/api/analyze`, { method: "POST", body: form, signal: ac.signal });
+    res = await fetch(`${API}/api/analyze`, { method: "POST", headers, body: form, signal: ac.signal });
   } catch (e) {
     throw new Error(
       `Couldn't reach the MotionLens engine at ${API}. Make sure it's running, or set MOTIONLENS_API_URL to your deployed URL. [${(e as Error).message}]`,
@@ -105,7 +123,7 @@ async function getAnalysis(
 async function getCode(blueprint: Blueprint, framework: string): Promise<string> {
   const res = await fetch(`${API}/api/generate-code`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ blueprint, framework }),
   });
   if (!res.ok) return "";
@@ -269,7 +287,7 @@ async function runAnalysis(
   return { content };
 }
 
-const server = new McpServer({ name: "motionlens", version: "0.1.0" });
+const server = new McpServer({ name: "motionlens", version: "1.0.0" });
 
 server.tool(
   "analyze_video",

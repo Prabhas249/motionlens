@@ -1,18 +1,50 @@
 {
-  "name": "@motionlens/mcp",
-  "version": "0.1.0",
-  "description": "MotionLens MCP — analyze UI animations into Motion Blueprints + code, inside your AI editor.",
+  "name": "motionlens-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for MotionLens — turn any UI animation into a Motion Blueprint and agent-ready code.",
   "type": "module",
   "bin": {
     "motionlens-mcp": "dist/index.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "scripts": {
     "build": "tsc",
     "dev": "tsx src/index.ts",
-    "postinstall": "playwright install chromium"
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "mcp-server",
+    "animation",
+    "motion",
+    "motion-design",
+    "ui-animation",
+    "framer-motion",
+    "gsap",
+    "ai-agents",
+    "claude",
+    "claude-code",
+    "cursor",
+    "codex",
+    "design-to-code"
+  ],
+  "author": "Prabhas Raju",
+  "license": "MIT",
+  "homepage": "https://motionlens.dev/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prabhas249/motionlens.git",
+    "directory": "mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/Prabhas249/motionlens/issues"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

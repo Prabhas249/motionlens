@@ -89,6 +89,15 @@ Cursor and other MCP clients take the same URL and header in `mcp.json`. API
 keys are created from **MCP** in the app sidebar; there is also a REST surface
 at [`/api/analyze`](https://motionlens.dev/api-reference).
 
+If your editor only speaks stdio, or the clip is a local file rather than a URL,
+the same engine ships as an npm package:
+
+```bash
+claude mcp add motionlens --env MOTIONLENS_API_KEY=YOUR_API_KEY -- npx -y motionlens-mcp
+```
+
+See [`mcp/README.md`](mcp/README.md) for the Cursor/Claude Desktop config.
+
 ---
 
 ## Run it locally

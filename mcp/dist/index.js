@@ -6,7 +6,17 @@ import { spawn } from "node:child_process";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-const API = (process.env.MOTIONLENS_API_URL || "http://localhost:3000").replace(/\/$/, "");
+const API = (process.env.MOTIONLENS_API_URL || "https://motionlens.dev").replace(/\/$/, "");
+// Programmatic callers have no session cookie, so every request carries a scoped
+// API key instead. Create one at https://motionlens.dev/settings (MCP section).
+const KEY = process.env.MOTIONLENS_API_KEY || "";
+function authHeaders(extra = {}) {
+    if (!KEY) {
+        throw new Error("MOTIONLENS_API_KEY is not set. Create a key at https://motionlens.dev/settings " +
+            'and add it to your MCP client config: "env": { "MOTIONLENS_API_KEY": "mlk_..." }');
+    }
+    return { ...extra, Authorization: `Bearer ${KEY}` };
+}
 const stripFences = (s) => s.replace(/^```[a-z]*\n?/i, "").replace(/\n?```\s*$/i, "").trim();
 // Derive a proper video MIME type from the file name so the upload isn't tagged
 // application/octet-stream (which Gemini rejects).
@@ -22,10 +32,13 @@ async function getAnalysis(buf, name, mode, includeStoryboard, screenshot) {
     if (screenshot) {
         form.append("screenshot", new Blob([new Uint8Array(screenshot)], { type: "image/png" }), "final.png");
     }
+    // Resolve the key before the request so a missing key reports itself instead of
+    // being re-wrapped as "couldn't reach the engine".
+    const headers = authHeaders();
     const ac = new AbortController();
     let res;
     try {
-        res = await fetch(`${API}/api/analyze`, { method: "POST", body: form, signal: ac.signal });
+        res = await fetch(`${API}/api/analyze`, { method: "POST", headers, body: form, signal: ac.signal });
     }
     catch (e) {
         throw new Error(`Couldn't reach the MotionLens engine at ${API}. Make sure it's running, or set MOTIONLENS_API_URL to your deployed URL. [${e.message}]`);
@@ -83,7 +96,7 @@ async function getAnalysis(buf, name, mode, includeStoryboard, screenshot) {
 async function getCode(blueprint, framework) {
     const res = await fetch(`${API}/api/generate-code`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ blueprint, framework }),
     });
     if (!res.ok)
@@ -230,11 +243,11 @@ async function runAnalysis(buf, name, mode, fw, wantStoryboard, saveDir, screens
     }
     return { content };
 }
-const server = new McpServer({ name: "motionlens", version: "0.1.0" });
+const server = new McpServer({ name: "motionlens", version: "1.0.0" });
 server.tool("analyze_video", "Analyze a local UI-animation video (mp4/mov/webm). Writes a Motion Blueprint + ready-to-paste recreation code to files (so nothing truncates), and returns a summary, the saved file paths, a short code preview, and the storyboard keyframe images. Use this to understand or recreate an animation from a clip on disk.", {
     path: z.string().describe("Absolute path to the video file on the user's machine."),
     mode: z
-        .enum(["standard", "annotated", "precision"])
+        .enum(["standard", "precision"])
         .optional()
         .describe("Analysis depth. DEFAULT 'standard' (fast, ~40s, core motion). Use 'precision' (multi-pass, ~1-2 min, most ACCURATE — best for the final recreation) ONLY when the user explicitly asks (e.g. says 'precise', 'precision', 'final', 'most accurate'). 'annotated' adds a callout storyboard."),
     framework: z
@@ -273,7 +286,7 @@ server.tool("analyze_url", "Record a live website/app at a URL on THIS machine (
         .optional()
         .describe("'desktop' = 1280×800 (default), 'mobile' = 390×844."),
     mode: z
-        .enum(["standard", "annotated", "precision"])
+        .enum(["standard", "precision"])
         .optional()
         .describe("Analysis depth. DEFAULT 'standard' (fast ~40s). Use 'precision' (~2min, most accurate) ONLY when the user asks for it."),
     framework: z
