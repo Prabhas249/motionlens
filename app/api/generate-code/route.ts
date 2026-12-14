@@ -1,5 +1,6 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateText, streamText } from "ai";
+import { userIdFromApiKey } from "@/lib/api-key";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -42,9 +43,13 @@ function imagePart(dataUrl: string) {
 
 export async function POST(req: Request) {
   // Signed-in users only — otherwise this is an open proxy to our model key.
+  // The local MCP server has no cookies, so it authenticates with the same
+  // scoped API key it uses for analysis; a key is still a real account.
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return Response.json({ error: "Not signed in" }, { status: 401 });
+  if (!user && !(await userIdFromApiKey(req))) {
+    return Response.json({ error: "Not signed in" }, { status: 401 });
+  }
 
   const { blueprint, framework, refine, frames } = (await req.json()) as {
     blueprint: Record<string, unknown> | null;
