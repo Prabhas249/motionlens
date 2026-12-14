@@ -1,0 +1,56 @@
+name: Bug report
+description: Something is broken — a failed analysis, a wrong blueprint, a UI bug.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. The most useful thing you can attach is **the
+        smallest clip or URL that reproduces it** — a 3-second screen recording is
+        better than a paragraph of description.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did it happen?
+      options:
+        - Dashboard analysis (upload)
+        - MCP server (analyze_video / analyze_url)
+        - REST API
+        - Generated code (Framer Motion / CSS / GSAP / React Native)
+        - Billing, credits or account
+        - Marketing site
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+      description: Paste the error text, the analysis id, or a screenshot.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open https://motionlens.dev/animations/...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: clip
+    attributes:
+      label: Clip or URL (optional)
+      description: A link we can fetch, or attach the file if it is small.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: Chrome 143 / macOS 15, or Claude Code 2.x + MCP

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Prabhas249/motionlens/blob/main/SECURITY.md
+    about: Please report privately by email, not in a public issue.
+  - name: Billing or account question
+    url: mailto:support@motionlens.dev
+    about: Credits, invoices, plan changes and refunds.
+  - name: Documentation
+    url: https://motionlens.dev/docs
+    about: Setup, MCP configuration and the API reference.

@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest a capability, a framework, or a better default.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the workflow, not the solution — it often suggests a simpler fix.
+      placeholder: I record a card animation, but my design system uses tokens, so I hand-edit every blueprint...
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like MotionLens to do?
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Analysis engine (accuracy, speed, cost)
+        - Blueprint format / new output
+        - Code generation (new framework or style)
+        - MCP server / agent workflow
+        - Dashboard UI
+        - Gallery and public pages
+        - Billing and credits
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do today instead?

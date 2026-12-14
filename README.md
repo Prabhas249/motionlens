@@ -144,6 +144,18 @@ Next.js 16 (App Router, RSC) · TypeScript strict · Tailwind v4 · shadcn/ui ·
 motion · Gemini via the Vercel AI SDK · Supabase (auth + Postgres + RLS) ·
 Cloudflare R2 · ffmpeg + headless Chromium · Dodo Payments · MCP.
 
+## Roadmap
+
+Tracked as issues — [`good first issue`](https://github.com/Prabhas249/motionlens/labels/good%20first%20issue)
+is a real entry point, not decoration:
+
+- [ ] Gallery filters (framework, motion type, mode)
+- [ ] Export a blueprint as Markdown or JSON from the dashboard
+- [ ] Cache identical clips by content hash to cut analysis cost
+- [ ] Generated code should honour `prefers-reduced-motion` by default
+- [ ] Keyboard nudge for storyboard corrections
+- [ ] REST error codes + a copy-paste `curl` example
+
 ## Status
 
 MotionLens is a live, paid product; this repo is the same codebase, published so
@@ -151,8 +163,9 @@ the engine is inspectable. Expect fast-moving work: the gallery is generated
 from real analyses, the MCP server is public, and the security model for
 outbound URLs and object keys is written down in [`SECURITY.md`](SECURITY.md).
 
-- [Changelog](https://motionlens.dev/changelog)
+- [Changelog](CHANGELOG.md) · [motionlens.dev/changelog](https://motionlens.dev/changelog)
 - [Documentation](https://motionlens.dev/docs)
+- [Contributing](CONTRIBUTING.md) · [how the project is distributed](docs/DISTRIBUTION.md)
 - Bugs and ideas: [open an issue](https://github.com/Prabhas249/motionlens/issues)
 
 ## License
