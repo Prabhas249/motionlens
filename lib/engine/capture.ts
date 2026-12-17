@@ -47,7 +47,7 @@ export function installRecorder() {
         const to = String(having[having.length - 1]?.[name] ?? "");
         const mid = having.slice(1, -1).map((f) => String(f[name]));
         if (from === to && mid.every((m) => m === from)) return [];
-        return [{ name, from, to: mid.length && mid.length < 4 ? [...mid, to].join(" -> ") : to, easing: String(having[0]?.easing ?? "linear") }];
+        return [{ name, from, to: mid.length && mid.length < 4 ? [...mid, to].join(" → ") : to, easing: String(having[0]?.easing ?? "linear") }];
       });
       if (!props.length) continue;
       const kind = a.constructor.name;

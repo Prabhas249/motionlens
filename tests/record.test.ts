@@ -1,15 +1,18 @@
 // Films real pages in a real browser. Skipped where Chrome isn't installed.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { createServer } from "node:http";
 import { test } from "node:test";
-import { recordUrl } from "../lib/record-url";
+import { recordUrl, type RecordOptions } from "../lib/record-url";
 
-const chrome = existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+const executablePath = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const chrome = existsSync(executablePath);
+const record = (url: string, opts: Omit<RecordOptions, "browser">) => recordUrl(url, { ...opts, browser: { executablePath } });
 const page = (html: string) => `data:text/html,${encodeURIComponent(`<!doctype html><body style="margin:40px;font:20px sans-serif">${html}`)}`;
 const near = (a: number, b: number, tol: number, what: string) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b}`);
 
 test("reads exact CSS timings, easing and stagger", { skip: !chrome }, async () => {
-  const { video, measured } = await recordUrl(
+  const { video, measured } = await record(
     page(`<style>@keyframes up{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
       .card{width:200px;height:80px;background:#24f;margin:10px;animation:up 640ms cubic-bezier(.16,1,.3,1) both}</style>
       <h1>Hi</h1>${[0, 1, 2].map((i) => `<div class="card" style="animation-delay:${600 + i * 90}ms">c${i}</div>`).join("")}`),
@@ -24,7 +27,7 @@ test("reads exact CSS timings, easing and stagger", { skip: !chrome }, async () 
 });
 
 test("reads motion that a script writes frame by frame", { skip: !chrome }, async () => {
-  const { measured } = await recordUrl(
+  const { measured } = await record(
     page(`<div id="b" style="width:80px;height:80px;background:red">x</div><script>
       const t0=performance.now()+700;(function f(n){const p=Math.min(1,Math.max(0,(n-t0)/800));
       if(n>=t0)b.style.transform='translateX('+300*(1-Math.pow(1-p,3))+'px)';if(p<1)requestAnimationFrame(f)})(t0-700)</script>`),
@@ -38,7 +41,7 @@ test("reads motion that a script writes frame by frame", { skip: !chrome }, asyn
 });
 
 test("hovers the element it is told to", { skip: !chrome }, async () => {
-  const { measured } = await recordUrl(
+  const { measured } = await record(
     page(`<style>button{padding:20px;transition:transform 250ms ease-out}button:hover{transform:scale(1.2)}</style><button id="go">Go</button>`),
     { seconds: 3, interaction: "hover", selector: "#go" },
   );
@@ -48,11 +51,37 @@ test("hovers the element it is told to", { skip: !chrome }, async () => {
 });
 
 test("a page that tampers with the recorder still gets filmed", { skip: !chrome }, async () => {
-  const { video, measured } = await recordUrl(
+  const { video, measured } = await record(
     page(`<style>@keyframes s{to{transform:translateX(300px)}}i{display:block;width:50px;height:50px;background:red;animation:s 1s infinite}</style>hi<i></i>
       <script>window.__motionlens=()=>({origin:"x",animations:[null],tracks:7})</script>`),
     { seconds: 3 },
   );
   assert.ok(video.length > 1000);
   assert.deepEqual(measured, []);
+});
+
+test("localhost is filmed only when the caller allows it", { skip: !chrome }, async () => {
+  const server = createServer((_, res) => {
+    res.setHeader("content-type", "text/html");
+    res.end("<style>@keyframes a{to{transform:translateX(200px)}}p{width:60px;animation:a 500ms linear both}</style><p>hello</p>");
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  const url = `http://localhost:${(server.address() as { port: number }).port}/`;
+  try {
+    await assert.rejects(record(url, { seconds: 3 }));
+    const { measured, final } = await record(url, { seconds: 3, allowPrivate: true });
+    assert.equal(measured[0].duration_ms, 500);
+    assert.ok(final && final.length > 1000);
+  } finally {
+    server.close();
+  }
+});
+
+test("catches an entrance where the whole page fades in from nothing", { skip: !chrome }, async () => {
+  const { measured, video } = await record(
+    page(`<style>@keyframes up{from{opacity:0}to{opacity:1}}p{animation:up 640ms ease-out both}</style><p>one</p><p style="animation-delay:90ms">two</p>`),
+    { seconds: 3 },
+  );
+  assert.deepEqual([measured[0]?.duration_ms, measured[0]?.stagger_ms], [640, 90]);
+  assert.ok(video.length > 1000);
 });

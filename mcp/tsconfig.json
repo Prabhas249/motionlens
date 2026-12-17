@@ -1,15 +1,24 @@
 {
   "compilerOptions": {
     "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "outDir": "dist",
-    "rootDir": "src",
+    "noEmit": true,
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "declaration": false,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "types": ["node"],
+    // The engine is shared source in ../lib; its packages come from this folder.
+    "paths": {
+      "@google/genai": ["./node_modules/@google/genai"],
+      "@anthropic-ai/sdk": ["./node_modules/@anthropic-ai/sdk"],
+      "openai": ["./node_modules/openai"],
+      "ffmpeg-static": ["./node_modules/ffmpeg-static"],
+      "puppeteer-core": ["./node_modules/puppeteer-core"],
+      "sharp": ["./node_modules/sharp"]
+    }
   },
   "include": ["src"]
 }

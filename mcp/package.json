@@ -1,7 +1,7 @@
 {
   "name": "motionlens-mcp",
-  "version": "1.0.1",
-  "description": "MCP server for MotionLens \u2014 turn any UI animation into a Motion Blueprint and agent-ready code.",
+  "version": "1.1.0",
+  "description": "MCP server that turns any UI animation, from a video or a live page, into exact timings and code. Runs on your machine with your own model key.",
   "type": "module",
   "bin": {
     "motionlens-mcp": "dist/index.js"
@@ -11,9 +11,10 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc",
-    "dev": "tsx src/index.ts",
-    "prepublishOnly": "npm run build"
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --packages=external --tsconfig-raw='{}' --outfile=dist/index.js",
+    "typecheck": "tsc",
+    "test": "node test/smoke.mjs",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
   },
   "keywords": [
     "mcp",
@@ -47,13 +48,20 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "@google/genai": "^2.9.0",
     "@modelcontextprotocol/sdk": "^1.12.0",
-    "playwright": "^1.49.0",
+    "@puppeteer/browsers": "^2.13.2",
+    "ffmpeg-static": "^5.3.0",
+    "openai": "^6.49.0",
+    "puppeteer-core": "^24.43.1",
+    "sharp": "^0.35.2",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "esbuild": "^0.25.0"
   }
 }

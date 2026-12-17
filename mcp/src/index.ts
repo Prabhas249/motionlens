@@ -1,419 +1,165 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { tmpdir } from "node:os";
-import { spawn } from "node:child_process";
-
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { toMarkdown } from "../../lib/blueprint-export";
+import { FRAMEWORKS, type Framework } from "../../lib/codegen";
+import { recordUrl, type Interaction } from "../../lib/record-url";
+import { version } from "../package.json";
+import { findBrowser } from "./browser.js";
+import { pickEngine, type Clip } from "./engine.js";
 
-const API = (process.env.MOTIONLENS_API_URL || "https://motionlens.dev").replace(/\/$/, "");
+type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+type Result = { content: Content[]; isError?: boolean };
 
-// Programmatic callers have no session cookie, so every request carries a scoped
-// API key instead. Create one at https://motionlens.dev/settings (MCP section).
-const KEY = process.env.MOTIONLENS_API_KEY || "";
+const extensionOf = (framework: Framework, code: string) =>
+  code.startsWith("<") ? "html" : framework === "CSS" ? "css" : framework === "GSAP" ? "js" : "tsx";
 
-function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  if (!KEY) {
-    throw new Error(
-      "MOTIONLENS_API_KEY is not set. Create a key at https://motionlens.dev/settings " +
-        'and add it to your MCP client config: "env": { "MOTIONLENS_API_KEY": "mlk_..." }',
-    );
-  }
-  return { ...extra, Authorization: `Bearer ${KEY}` };
-}
+// Analyze, write the full result to files so nothing is truncated, and return the spec.
+async function run(clip: Clip, framework: Framework | "none", saveDir?: string): Promise<Result> {
+  const engine = pickEngine();
+  const { blueprint, frames } = await engine.analyze(clip);
 
-type Blueprint = {
-  summary?: string;
-  story?: string;
-  beats?: string[];
-  motion?: Array<Record<string, unknown>>;
-  feel?: string[];
-  blind_spots?: string[];
-  agent_prompt?: string;
-  confidence?: string;
-};
-
-const stripFences = (s: string) =>
-  s.replace(/^```[a-z]*\n?/i, "").replace(/\n?```\s*$/i, "").trim();
-
-// Derive a proper video MIME type from the file name so the upload isn't tagged
-// application/octet-stream (which Gemini rejects).
-const EXT_MIME: Record<string, string> = { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", m4v: "video/x-m4v" };
-const mimeFor = (name: string) =>
-  EXT_MIME[name.match(/\.([a-zA-Z0-9]+)$/)?.[1]?.toLowerCase() ?? ""] ?? "video/mp4";
-
-type Frame = { img?: string; label?: string; annotations?: Array<{ label?: string }> };
-
-// POST to /api/analyze and read the NDJSON stream. Always grab the blueprint; if `includeStoryboard`,
-// also wait for the frames line (storyboard keyframes), otherwise abort early for speed.
-async function getAnalysis(
-  buf: Buffer,
-  name: string,
-  mode: string,
-  includeStoryboard: boolean,
-  screenshot?: Buffer | null,
-): Promise<{ blueprint: Blueprint; frames: Frame[] }> {
-  // Resolve the key before the request so a missing key reports itself instead of
-  // being re-wrapped as "couldn't reach the engine".
-  const headers = authHeaders();
-
-  // The engine never accepts raw bytes in the analyze call — Vercel caps function
-  // bodies at 4.5MB, so clips go straight to R2 through a presigned PUT and the
-  // analyze call only carries the object key.
-  let clipKey: string;
-  try {
-    const presign = await fetch(`${API}/api/clip-upload-url`, {
-      method: "POST",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
-    if (!presign.ok) {
-      throw new Error(`upload-url failed (${presign.status}): ${await presign.text().catch(() => "")}`);
-    }
-    const { url, key } = (await presign.json()) as { url?: string; key?: string };
-    if (!url || !key) throw new Error("the engine returned no upload URL");
-    clipKey = key;
-    const put = await fetch(url, {
-      method: "PUT",
-      headers: { "Content-Type": mimeFor(name) },
-      body: new Uint8Array(buf),
-    });
-    if (!put.ok) throw new Error(`clip upload failed (${put.status})`);
-  } catch (e) {
-    throw new Error(`Couldn't upload the clip to ${API}: ${(e as Error).message}`);
-  }
-
-  const form = new FormData();
-  form.append("clipKey", clipKey);
-  form.append("mode", mode);
-  // Final-frame screenshot companion → exact colors/sizes/positions (fixes video's literal-accuracy gap).
-  if (screenshot) {
-    form.append("screenshot", new Blob([new Uint8Array(screenshot)], { type: "image/png" }), "final.png");
-  }
-
-  const ac = new AbortController();
-  let res: Response;
-  try {
-    res = await fetch(`${API}/api/analyze`, { method: "POST", headers, body: form, signal: ac.signal });
-  } catch (e) {
-    throw new Error(
-      `Couldn't reach the MotionLens engine at ${API}. Make sure it's running, or set MOTIONLENS_API_URL to your deployed URL. [${(e as Error).message}]`,
-    );
-  }
-  if (!res.ok || !res.body) {
-    throw new Error(`analyze failed (${res.status}): ${await res.text().catch(() => "")}`);
-  }
-
-  const reader = res.body.getReader();
-  const dec = new TextDecoder();
-  let acc = "";
-  let blueprint: Blueprint | null = null;
-  let frames: Frame[] = [];
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      acc += dec.decode(value, { stream: true });
-      const lines = acc.split("\n");
-      for (let i = 0; i < lines.length - 1; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-        try {
-          const msg = JSON.parse(line);
-          if (msg.type === "blueprint" && msg.blueprint) {
-            blueprint = msg.blueprint as Blueprint;
-            if (!includeStoryboard) {
-              ac.abort();
-              return { blueprint, frames: [] };
-            }
-          } else if (msg.type === "frames") {
-            frames = Array.isArray(msg.frames) ? msg.frames : [];
-            ac.abort();
-            if (blueprint) return { blueprint, frames };
-          }
-        } catch {
-          /* partial / non-JSON line, keep buffering */
-        }
-      }
-      acc = lines[lines.length - 1];
-    }
-  } catch (e) {
-    if ((e as { name?: string }).name !== "AbortError") throw e;
-  }
-  if (blueprint) return { blueprint, frames };
-  throw new Error("no blueprint in response");
-}
-
-async function getCode(blueprint: Blueprint, framework: string): Promise<string> {
-  const res = await fetch(`${API}/api/generate-code`, {
-    method: "POST",
-    headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ blueprint, framework }),
-  });
-  if (!res.ok) return "";
-  return stripFences(await res.text());
-}
-
-function formatSpec(bp: Blueprint): string {
-  const motion = (bp.motion ?? [])
-    .map((m) => {
-      const o = m as Record<string, string>;
-      const purpose = o.purpose ? ` — ${o.purpose}` : "";
-      const fromto = o.from || o.to ? ` (${o.from ?? ""}${o.from && o.to ? " → " : ""}${o.to ?? ""})` : "";
-      return `- ${o.element ?? "element"}: ${o.change ?? "move"}${fromto}${purpose}`;
-    })
-    .join("\n");
-
-  return [
-    `# MotionLens Blueprint`,
-    bp.confidence ? `_Confidence: ${bp.confidence}_` : "",
-    ``,
-    `## Summary`,
-    bp.summary ?? "",
-    bp.story ? `\n${bp.story}` : "",
-    bp.beats?.length ? `\n## Animation flow\n${bp.beats.map((b, i) => `${i + 1}. ${b}`).join("\n")}` : "",
-    motion ? `\n## Motion\n${motion}` : "",
-    bp.feel?.length ? `\n## Feel\n${bp.feel.join(", ")}` : "",
-    bp.blind_spots?.length ? `\n## Blind spots\n${bp.blind_spots.map((b) => `- ${b}`).join("\n")}` : "",
-    bp.agent_prompt ? `\n## Implementation spec (authoritative)\n${bp.agent_prompt}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-type ToolContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
-
-// Launch headless Chromium — if the browser binary isn't installed yet (first run on a new machine),
-// install it once automatically, then retry. So users never have to run `playwright install` by hand.
-async function launchBrowser() {
-  const { chromium } = await import("playwright");
-  try {
-    return await chromium.launch({ headless: true });
-  } catch (e) {
-    const msg = (e as Error).message || "";
-    if (!/executable doesn't exist|Looks like Playwright|playwright install|Download the browser/i.test(msg)) throw e;
-    await new Promise<void>((resolve, reject) => {
-      const p = spawn("npx", ["--yes", "playwright", "install", "chromium"], { stdio: "ignore" });
-      p.on("exit", (code) =>
-        code === 0 ? resolve() : reject(new Error("Couldn't auto-install Chromium — run: npx playwright install chromium")),
-      );
-      p.on("error", reject);
-    });
-    return await chromium.launch({ headless: true });
-  }
-}
-
-// Record a live URL locally → returns the .webm bytes AND a sharp final-frame screenshot
-// (the screenshot gives the engine exact colors/sizes/final positions; the video gives motion).
-async function recordUrl(
-  url: string,
-  interaction: "load" | "scroll",
-  seconds: number,
-  viewport: { width: number; height: number },
-): Promise<{ video: Buffer; screenshot: Buffer | null }> {
-  const dir = await mkdtemp(join(tmpdir(), "ml-rec-"));
-  const browser = await launchBrowser();
-  try {
-    const context = await browser.newContext({
-      viewport,
-      deviceScaleFactor: 2,
-      recordVideo: { dir, size: viewport },
-    });
-    const page = await context.newPage();
-    // domcontentloaded (not "load") so the recording window starts as the animation BEGINS,
-    // instead of blocking on slow sub-resources until the on-load animation has already settled.
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-    if (interaction === "scroll") {
-      await page.evaluate(async (ms: number) => {
-        await new Promise<void>((resolve) => {
-          const start = performance.now();
-          const max = Math.max(0, document.body.scrollHeight - window.innerHeight);
-          const tick = () => {
-            const t = Math.min(1, (performance.now() - start) / ms);
-            window.scrollTo(0, max * t);
-            if (t < 1) requestAnimationFrame(tick);
-            else resolve();
-          };
-          tick();
-        });
-      }, seconds * 1000);
-    } else {
-      await page.waitForTimeout(seconds * 1000);
-    }
-    // Sharp screenshot of the SETTLED final state (exact colors/sizes/positions).
-    let screenshot: Buffer | null = null;
+  // The analysis is the expensive part, so a failed code step must not lose it.
+  let code = "";
+  let codeError = "";
+  if (framework !== "none") {
     try {
-      screenshot = await page.screenshot({ type: "png" });
-    } catch {
-      /* screenshot is best-effort */
+      code = await engine.code(blueprint, framework, frames);
+    } catch (e) {
+      codeError = (e as Error).message;
     }
-    const video = page.video();
-    await context.close(); // finalizes the recording
-    const vpath = video ? await video.path() : null;
-    if (!vpath) throw new Error("recording produced no video");
-    return { video: await readFile(vpath), screenshot };
-  } finally {
-    await browser.close();
-    // Delete the temp recording — nothing should linger on the user's disk.
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
-}
-
-// Shared: analyze a video buffer → write code/blueprint files → build the tool result.
-async function runAnalysis(
-  buf: Buffer,
-  name: string,
-  mode: string,
-  fw: string,
-  wantStoryboard: boolean,
-  saveDir: string | undefined,
-  screenshot?: Buffer | null,
-): Promise<{ content: ToolContent[] }> {
-  const { blueprint, frames } = await getAnalysis(buf, name, mode, wantStoryboard, screenshot);
-  const code = await getCode(blueprint, fw);
 
   const dir = saveDir || join(process.cwd(), "motionlens-output");
   await mkdir(dir, { recursive: true });
-  const ext = fw === "CSS" ? "css" : fw === "GSAP" ? "js" : "tsx";
-  const codeFile = join(dir, `MotionLensAnimation.${ext}`);
-  const specFile = join(dir, "BLUEPRINT.md");
-  const jsonFile = join(dir, "blueprint.json");
-  const spec = formatSpec(blueprint);
-  await writeFile(codeFile, code || "// no code generated");
-  await writeFile(specFile, spec);
-  await writeFile(jsonFile, JSON.stringify(blueprint, null, 2));
+  const spec = toMarkdown(blueprint, frames);
+  const saved: [string, string, string][] = [
+    ["Spec", "BLUEPRINT.md", spec],
+    ["Blueprint JSON", "blueprint.json", JSON.stringify(blueprint, null, 2)],
+  ];
+  if (code && framework !== "none") saved.unshift([`${framework} code`, `MotionLensAnimation.${extensionOf(framework, code)}`, code]);
+  for (const [, file, body] of saved) await writeFile(join(dir, file), body);
 
-  const preview = code ? code.split("\n").slice(0, 28).join("\n") : "";
-  const text = [
-    spec,
-    `\n## Saved (full files — no truncation)`,
-    `- ${fw} code → ${codeFile}`,
-    `- Spec → ${specFile}`,
-    `- Blueprint JSON → ${jsonFile}`,
-    preview ? `\n## Code preview (first 28 lines — full file saved above)\n\`\`\`${ext}\n${preview}\n…\n\`\`\`` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const text = [spec, "## Saved files", saved.map(([what, file]) => `- ${what}: ${join(dir, file)}`).join("\n")];
+  if (codeError) text.push(`Code generation failed (${codeError}). The spec above is complete, so write the code from it.`);
 
-  const content: ToolContent[] = [{ type: "text", text }];
-  if (wantStoryboard && frames.length) {
-    content.push({ type: "text", text: `## Storyboard (${frames.length} keyframes)` });
-    frames.forEach((f, i) => {
-      const callouts = (f.annotations ?? []).map((a) => a.label).filter(Boolean);
-      const caption =
-        `**Keyframe ${i + 1}**${f.label ? ` — ${f.label}` : ""}` +
-        (callouts.length ? `\nAnnotations: ${callouts.join("; ")}` : "");
-      content.push({ type: "text", text: caption });
-      const m = (f.img ?? "").match(/^data:(image\/[\w.+-]+);base64,(.+)$/s);
-      if (m) content.push({ type: "image", data: m[2], mimeType: m[1] });
-    });
+  const content: Content[] = [{ type: "text", text: text.join("\n\n") }];
+  for (const [i, f] of frames.entries()) {
+    const image = /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(f.img);
+    if (!image) continue;
+    content.push({ type: "text", text: `Frame ${i + 1}${f.t === undefined ? "" : ` at ${f.t.toFixed(2)}s`}${f.label ? `: ${f.label}` : ""}` });
+    content.push({ type: "image", data: image[2], mimeType: image[1] });
   }
   return { content };
 }
 
-const server = new McpServer({ name: "motionlens", version: "1.0.1" });
+const attempt = (tool: string, work: () => Promise<Result>): Promise<Result> =>
+  work().catch((e: Error) => ({ isError: true, content: [{ type: "text", text: `MotionLens ${tool} failed: ${e.message}` }] }));
+
+const shared = {
+  mode: z
+    .enum(["standard", "precision"])
+    .optional()
+    .describe("standard (default): clips up to 30s. precision: up to 10s, slower and more thorough; use it when the user asks for the most accurate result."),
+  framework: z
+    .enum([...(Object.keys(FRAMEWORKS) as [Framework, ...Framework[]]), "none"])
+    .optional()
+    .describe("Framework for the generated code (default Framer Motion). Use 'none' for the spec alone, which is faster, when you will write the code yourself."),
+  include_storyboard: z.boolean().optional().describe("Also return storyboard images (default true). False is faster."),
+  save_dir: z.string().optional().describe("Folder for the spec, JSON and code (default ./motionlens-output)."),
+};
+
+const page = {
+  url: z.string().url().describe("The page, e.g. https://linear.app or http://localhost:3000."),
+  interaction: z
+    .enum(["load", "scroll", "hover", "click"])
+    .optional()
+    .describe("What to film: load (default) = entrance and auto-playing motion, scroll = scroll-triggered reveals, hover or click = the element in `selector`."),
+  selector: z.string().max(300).optional().describe("CSS selector of the element to hover or click."),
+  seconds: z.number().min(3).max(30).optional().describe("How long to film (default 5 for measure_url and 10 for analyze_url, which allows at most 10 in precision mode)."),
+  viewport: z.enum(["desktop", "mobile"]).optional().describe("desktop 1440×900 (default) or mobile 390×844."),
+};
+type PageArgs = {
+  url: string;
+  interaction?: Interaction;
+  selector?: string;
+  seconds?: number;
+  viewport?: "desktop" | "mobile";
+};
+
+async function film({ url, interaction, selector, seconds = 10, viewport }: PageArgs, maxSeconds: number, measureOnly = false) {
+  if (!/^https?:$/.test(new URL(url).protocol)) throw new Error("only http and https pages are supported.");
+  return recordUrl(url, {
+    browser: await findBrowser(),
+    seconds: Math.min(seconds, maxSeconds),
+    interaction,
+    selector,
+    mobile: viewport === "mobile",
+    allowPrivate: true,
+    measureOnly,
+  });
+}
+
+const server = new McpServer({ name: "motionlens", version });
 
 server.tool(
   "analyze_video",
-  "Analyze a local UI-animation video (mp4/mov/webm). Writes a Motion Blueprint + ready-to-paste recreation code to files (so nothing truncates), and returns a summary, the saved file paths, a short code preview, and the storyboard keyframe images. Use this to understand or recreate an animation from a clip on disk.",
+  "Turn a screen recording on disk (mp4, mov, webm) into a Motion Blueprint: what moves, when, for how long and with which easing, plus storyboard images and code. Use it to understand or recreate an animation. Timings from a video are estimates; for a page you can open, analyze_url reads them exactly.",
   {
-    path: z.string().describe("Absolute path to the video file on the user's machine."),
-    mode: z
-      .enum(["standard", "precision"])
-      .optional()
-      .describe(
-        "Analysis depth. DEFAULT 'standard' (fast, ~40s, core motion). Use 'precision' (multi-pass, ~1-2 min, most ACCURATE — best for the final recreation) ONLY when the user explicitly asks (e.g. says 'precise', 'precision', 'final', 'most accurate'). 'annotated' adds a callout storyboard.",
-      ),
-    framework: z
-      .enum(["Framer Motion", "CSS", "GSAP", "Tailwind", "React Native"])
-      .optional()
-      .describe(
-        "Target framework for the generated code (default 'Framer Motion'). Use whichever the user names; if they mention React/motion use Framer Motion, plain web use CSS, timelines use GSAP.",
-      ),
-    include_storyboard: z
-      .boolean()
-      .optional()
-      .describe(
-        "Also return the storyboard keyframe images (default true). Set false for a faster, text-only result.",
-      ),
-    save_dir: z
-      .string()
-      .optional()
-      .describe(
-        "Directory to write the generated code + blueprint files into. Default: ./motionlens-output in the current working directory. The full code is ALWAYS written to a file so it never gets truncated.",
-      ),
+    path: z.string().describe("Absolute path to the video."),
+    focus: z.string().max(500).optional().describe("What to concentrate on, e.g. 'only the card hover'."),
+    ...shared,
   },
-  async ({ path, mode, framework, include_storyboard, save_dir }) => {
-    try {
-      const buf = await readFile(path);
-      return await runAnalysis(
-        buf,
-        basename(path) || "clip.mp4",
-        mode ?? "standard",
+  ({ path, focus, mode, framework, include_storyboard, save_dir }) =>
+    attempt("analyze_video", async () => {
+      pickEngine(); // a missing key should say so before anything else runs
+      return run(
+        { clip: await readFile(path), name: basename(path), mode: mode ?? "standard", storyboard: include_storyboard ?? true, focus },
         framework ?? "Framer Motion",
-        include_storyboard ?? true,
         save_dir,
       );
-    } catch (e) {
-      return {
-        isError: true,
-        content: [{ type: "text", text: `MotionLens analyze_video failed: ${(e as Error).message}` }],
-      };
-    }
-  },
+    }),
 );
 
 server.tool(
   "analyze_url",
-  "Record a live website/app at a URL on THIS machine (headless browser) and analyze its animation into a Motion Blueprint + code, writing files like analyze_video. Best for AUTO-PLAYING motion (page-load / hero entrances, carousels, marquees, loaders) and scroll-triggered reveals. Tap/click-driven interactions won't be captured — record those manually and use analyze_video.",
+  "Open a page in a headless browser on this machine, film its animation and read the real durations, easings, delays and staggers from the running page. Works with localhost, so it can check an animation you just built. Rows under 'Read from the live page' come from the page itself, so prefer them over estimates (an easing marked ≈ is the closest fit). Canvas, WebGL and video are estimated from the film.",
   {
-    url: z.string().describe("The URL to record and analyze, e.g. https://linear.app."),
-    interaction: z
-      .enum(["load", "scroll"])
-      .optional()
-      .describe(
-        "'load' (default) records the page-load / auto-playing animation; 'scroll' slowly scrolls top→bottom to capture scroll-triggered reveals & parallax.",
-      ),
-    seconds: z.number().optional().describe("Recording length in seconds (default 10, clamped 3–30)."),
-    viewport: z
-      .enum(["desktop", "mobile"])
-      .optional()
-      .describe("'desktop' = 1280×800 (default), 'mobile' = 390×844."),
-    mode: z
-      .enum(["standard", "precision"])
-      .optional()
-      .describe("Analysis depth. DEFAULT 'standard' (fast ~40s). Use 'precision' (~2min, most accurate) ONLY when the user asks for it."),
-    framework: z
-      .enum(["Framer Motion", "CSS", "GSAP", "Tailwind", "React Native"])
-      .optional()
-      .describe("Target framework for the code (default Framer Motion)."),
-    include_storyboard: z.boolean().optional().describe("Return storyboard keyframe images (default true)."),
-    save_dir: z.string().optional().describe("Where to write the code + blueprint files (default ./motionlens-output)."),
+    ...page,
+    focus: z.string().max(500).optional().describe("What to concentrate on, e.g. 'only the hero cards'."),
+    ...shared,
   },
-  async ({ url, interaction, seconds, viewport, mode, framework, include_storyboard, save_dir }) => {
-    try {
-      const vp = viewport === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 };
-      const secs = Math.min(30, Math.max(3, seconds ?? 10));
-      const { video, screenshot } = await recordUrl(url, interaction ?? "load", secs, vp);
-      return await runAnalysis(
-        video,
-        "recording.webm",
-        mode ?? "standard",
+  ({ focus, mode = "standard", framework, include_storyboard, save_dir, ...target }) =>
+    attempt("analyze_url", async () => {
+      pickEngine();
+      const { video, measured, final } = await film(target, mode === "precision" ? 10 : 30);
+      return run(
+        { clip: video, name: "recording.mp4", mode, storyboard: include_storyboard ?? true, focus, screenshot: final, measured },
         framework ?? "Framer Motion",
-        include_storyboard ?? true,
         save_dir,
-        screenshot,
       );
-    } catch (e) {
-      return {
-        isError: true,
-        content: [{ type: "text", text: `MotionLens analyze_url failed: ${(e as Error).message}` }],
-      };
-    }
-  },
+    }),
 );
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
+server.tool(
+  "measure_url",
+  "Read the exact animation values from a page in a few seconds: duration, easing, start time, stagger, from and to for each animated element. No AI model, no API key, nothing leaves this machine. Works with localhost, so use it to check an animation you just built or to copy the timing of a page you can open. Covers CSS animations and transitions, the Web Animations API, and libraries that write inline styles such as GSAP. It can't see canvas, WebGL or video; use analyze_url for those.",
+  page,
+  (target) =>
+    attempt("measure_url", async () => {
+      const { measured, final } = await film({ ...target, seconds: target.seconds ?? 5 }, 30, true);
+      const text = measured.length
+        ? `${toMarkdown({ summary: `Motion on ${target.url}`, measured })}\nTimes count from ${
+            (target.interaction ?? "load") === "load" ? "the first paint" : "300ms before the interaction"
+          }. An easing marked ≈ is the closest fit to values set by a script; the rest are exact.`
+        : "No DOM animation ran while filming. Try another `interaction` or a longer `seconds`. If the motion is canvas, WebGL or video, use analyze_url.";
+      const content: Content[] = [{ type: "text", text }];
+      if (final) content.push({ type: "image", data: final.toString("base64"), mimeType: "image/jpeg" });
+      return { content };
+    }),
+);
+
+await server.connect(new StdioServerTransport());

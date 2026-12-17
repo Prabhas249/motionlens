@@ -1,12 +1,13 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import type { Page } from "puppeteer-core";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { FFMPEG } from "@/lib/ffmpeg";
-import { firstMotion, installRecorder, summarize, type RawCapture } from "@/lib/engine/capture";
-import type { MeasuredMotion } from "@/lib/engine/types";
-import { assertPublicUrl } from "@/lib/safe-url";
+import { FFMPEG } from "./ffmpeg";
+import { firstMotion, installRecorder, summarize, type RawCapture } from "./engine/capture";
+import type { MeasuredMotion } from "./engine/types";
+import { assertPublicUrl } from "./safe-url";
 
 const pexecFile = promisify(execFile);
 
@@ -15,17 +16,54 @@ const pexecFile = promisify(execFile);
 // assembled through ffmpeg's concat demuxer with per-frame durations — not a
 // naive constant-fps dump).
 //
-// Serverless: @sparticuz/chromium provides the Linux binary on Vercel; local
-// dev falls back to desktop Chrome.
+// The caller says which browser to run: lib/server-browser.ts on our server, the
+// user's own Chrome in the npm package.
 //
 // While the page is filmed, a recorder inside it also reads the real durations,
 // easings and delays (see engine/capture.ts).
 export type Interaction = "load" | "scroll" | "hover" | "click";
-export type RecordOptions = { seconds: number; interaction?: Interaction; selector?: string; mobile?: boolean };
-export type Recording = { video: Buffer; measured: MeasuredMotion[] };
+export type BrowserChoice = { executablePath: string; args?: string[] };
+export type RecordOptions = {
+  seconds: number;
+  browser: BrowserChoice;
+  interaction?: Interaction;
+  selector?: string;
+  mobile?: boolean;
+  /** Let the page reach localhost and private networks. Only for a browser on the user's own machine. */
+  allowPrivate?: boolean;
+  /** Read the page's animations without encoding a film (`video` comes back empty). */
+  measureOnly?: boolean;
+};
+/** `final`: the page as it looked when filming stopped. */
+export type Recording = { video: Buffer; measured: MeasuredMotion[]; final: Buffer | null };
+
+async function blockPrivateHosts(page: Page) {
+  await page.setRequestInterception(true);
+  const verdicts = new Map<string, Promise<boolean>>();
+  page.on("request", (req) => {
+    const target = req.url();
+    if (target.startsWith("data:") || target.startsWith("blob:")) {
+      req.continue().catch(() => {});
+      return;
+    }
+    let origin = "";
+    try {
+      origin = new URL(target).origin;
+    } catch {
+      req.abort().catch(() => {});
+      return;
+    }
+    let verdict = verdicts.get(origin);
+    if (!verdict) {
+      verdict = assertPublicUrl(target).then(() => true, () => false);
+      verdicts.set(origin, verdict);
+    }
+    verdict.then((ok) => (ok ? req.continue() : req.abort("blockedbyclient")).catch(() => {}));
+  });
+}
 
 export async function recordUrl(url: string, opts: RecordOptions): Promise<Recording> {
-  const { seconds, interaction = "load", selector, mobile = false } = opts;
+  const { seconds, interaction = "load", selector, mobile = false, allowPrivate = false } = opts;
   const width = mobile ? 390 : 1440;
   const height = mobile ? 844 : 900;
   // deferred imports keep these heavy deps out of every other route's graph
@@ -33,47 +71,16 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
   const dir = await mkdtemp(join(tmpdir(), "mlrec-"));
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
   try {
-    let executablePath: string;
-    let args: string[] = [];
-    if (process.platform === "linux") {
-      const chromium = (await import("@sparticuz/chromium")).default;
-      executablePath = await chromium.executablePath();
-      args = chromium.args;
-    } else {
-      executablePath = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-      args = ["--headless=new", "--no-sandbox"];
-    }
     browser = await puppeteer.launch({
-      executablePath,
-      args: [...args, "--hide-scrollbars", "--mute-audio"],
+      executablePath: opts.browser.executablePath,
+      args: [...(opts.browser.args ?? []), "--hide-scrollbars", "--mute-audio"],
       headless: true,
       defaultViewport: { width, height, isMobile: mobile, hasTouch: mobile },
     });
     const page = await browser.newPage();
     // The page (and anything it redirects to or embeds) may only reach public
     // http(s) hosts — never localhost, the metadata address or a private network.
-    await page.setRequestInterception(true);
-    const verdicts = new Map<string, Promise<boolean>>();
-    page.on("request", (req) => {
-      const target = req.url();
-      if (target.startsWith("data:") || target.startsWith("blob:")) {
-        req.continue().catch(() => {});
-        return;
-      }
-      let origin = "";
-      try {
-        origin = new URL(target).origin;
-      } catch {
-        req.abort().catch(() => {});
-        return;
-      }
-      let verdict = verdicts.get(origin);
-      if (!verdict) {
-        verdict = assertPublicUrl(target).then(() => true, () => false);
-        verdicts.set(origin, verdict);
-      }
-      verdict.then((ok) => (ok ? req.continue() : req.abort("blockedbyclient")).catch(() => {}));
-    });
+    if (!allowPrivate) await blockPrivateHosts(page);
     // tsx/esbuild wrap named functions in a __name helper that doesn't exist in the page.
     await page.evaluateOnNewDocument("globalThis.__name = (f) => f");
     await page.evaluateOnNewDocument(installRecorder);
@@ -102,6 +109,10 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
         for (let i = 0; i < 100; i++) {
           const fcp = performance.getEntriesByName("first-contentful-paint")[0];
           if (fcp) return performance.timeOrigin + fcp.startTime - 50;
+          // Chrome reports no first paint while everything on the page fades in from nothing.
+          // The animation itself then marks the start (see firstMotion below).
+          const seen = (window as unknown as { __motionlens?: () => RawCapture }).__motionlens?.().animations?.length;
+          if (seen && i >= 10) break;
           await new Promise((r) => setTimeout(r, 50));
         }
         return Date.now();
@@ -132,6 +143,9 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     let raw = await page
       .evaluate(() => (window as unknown as { __motionlens?: () => RawCapture }).__motionlens?.() ?? null)
       .catch(() => null);
+    const final = await page
+      .screenshot({ type: "jpeg", quality: 90 })
+      .then((b) => Buffer.from(b), () => null);
     await browser.close();
     browser = null;
 
@@ -139,7 +153,7 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     // The page could have tampered with the recorder, so a bad reading only costs the measurements.
     try {
       const first = interaction === "load" && raw ? firstMotion(raw) : null;
-      if (first !== null && first > clipStart - 5000) clipStart = Math.min(clipStart, first - 50);
+      if (first !== null && first > clipStart - 10_000) clipStart = Math.min(clipStart, first - 50);
     } catch {
       raw = null;
     }
@@ -148,8 +162,15 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     const t0 = clipStart / 1000;
     const before = all.filter((f) => f.ts <= t0).pop();
     const frames = [...(before ? [{ ...before, ts: t0 }] : []), ...all.filter((f) => f.ts > t0)];
+    const epoch = before || !frames.length ? clipStart : frames[0].ts * 1000;
+    let measured: MeasuredMotion[] = [];
+    try {
+      if (raw) measured = summarize(raw, epoch, seconds * 1000);
+    } catch (e) {
+      console.warn("[record] couldn't read the page's animations:", e);
+    }
+    if (opts.measureOnly) return { video: Buffer.alloc(0), measured, final };
     if (frames.length < 5) throw new Error("The page produced almost no visual changes to record.");
-    const epoch = before ? clipStart : frames[0].ts * 1000;
 
     // Assemble with real per-frame durations (concat demuxer).
     const lines: string[] = [];
@@ -169,13 +190,7 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
       "-c:v", "libx264", "-crf", "23", "-preset", "veryfast",
       "-movflags", "+faststart", "-an", out,
     ]);
-    let measured: MeasuredMotion[] = [];
-    try {
-      if (raw) measured = summarize(raw, epoch, seconds * 1000);
-    } catch (e) {
-      console.warn("[record] couldn't read the page's animations:", e);
-    }
-    return { video: await readFile(out), measured };
+    return { video: await readFile(out), measured, final };
   } finally {
     if (browser) await browser.close().catch(() => {});
     await rm(dir, { recursive: true, force: true }).catch(() => {});
