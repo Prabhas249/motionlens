@@ -1,0 +1,212 @@
+// Reads animations out of a running page instead of estimating them from pixels.
+// `installRecorder` runs inside the page before any of its own scripts; `summarize`
+// turns what it saw into MeasuredMotion rows on the clip's clock.
+import { bezierAt } from "./easing";
+import type { MeasuredMotion } from "./types";
+
+type RawAnimation = {
+  el: string; group: string;
+  source: "css-animation" | "css-transition" | "web-animation";
+  start: number; duration: number; easing: string; iterations: number | "infinite";
+  props: { name: string; from: string; to: string; easing: string }[];
+};
+type RawTrack = { el: string; group: string; prop: string; samples: [number, number][] };
+export type RawCapture = { origin: number; animations: RawAnimation[]; tracks: RawTrack[] };
+
+/** Serialized into the page: must not reference anything outside its own body. */
+export function installRecorder() {
+  const animations: RawAnimation[] = [];
+  const seen = new WeakSet<Animation>();
+  const tracks = new Map<Element, Record<string, RawTrack>>();
+  const MAX = 400;
+
+  const group = (el: Element) => {
+    const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/).slice(0, 3).join(".") : "";
+    return el.tagName.toLowerCase() + (el.id ? `#${el.id}` : "") + (cls ? `.${cls}` : "");
+  };
+  const label = (el: Element, pseudo = "") => {
+    const text = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    return group(el) + pseudo + (text ? ` "${text}"` : "");
+  };
+
+  const readAnimations = () => {
+    for (const a of document.getAnimations()) {
+      if (seen.has(a) || animations.length >= MAX || a.startTime === null) continue;
+      const fx = a.effect as KeyframeEffect | null;
+      const el = fx?.target;
+      if (!fx || !el) continue;
+      seen.add(a);
+      const timing = fx.getComputedTiming();
+      const frames = fx.getKeyframes();
+      if (frames.length < 2 || !Number(timing.duration)) continue;
+      const skip = new Set(["offset", "computedOffset", "easing", "composite"]);
+      const names = [...new Set(frames.flatMap((f) => Object.keys(f)))].filter((k) => !skip.has(k));
+      const props = names.flatMap((name) => {
+        const having = frames.filter((f) => f[name] != null);
+        const from = String(having[0]?.[name] ?? "");
+        const to = String(having[having.length - 1]?.[name] ?? "");
+        const mid = having.slice(1, -1).map((f) => String(f[name]));
+        if (from === to && mid.every((m) => m === from)) return [];
+        return [{ name, from, to: mid.length && mid.length < 4 ? [...mid, to].join(" -> ") : to, easing: String(having[0]?.easing ?? "linear") }];
+      });
+      if (!props.length) continue;
+      const kind = a.constructor.name;
+      animations.push({
+        el: label(el, fx.pseudoElement ?? ""),
+        group: group(el) + (fx.pseudoElement ?? ""),
+        source: kind === "CSSAnimation" ? "css-animation" : kind === "CSSTransition" ? "css-transition" : "web-animation",
+        start: Number(a.startTime) + Number(timing.delay ?? 0),
+        duration: Number(timing.duration),
+        easing: String(timing.easing ?? "linear"),
+        iterations: timing.iterations === Infinity ? "infinite" : Number(timing.iterations ?? 1),
+        props,
+      });
+    }
+  };
+
+  // GSAP, anime.js and Motion's JS path write inline styles every frame.
+  const dirty = new Set<HTMLElement>();
+  const readStyles = (now: number) => {
+    for (const el of dirty) {
+      let t = tracks.get(el);
+      if (!t) {
+        if (tracks.size >= MAX) continue;
+        tracks.set(el, (t = {}));
+      }
+      const put = (prop: string, v: number) => {
+        if (!Number.isFinite(v)) return;
+        const tr = (t![prop] ??= { el: label(el), group: group(el), prop, samples: [] });
+        if (tr.samples.length < 2000) tr.samples.push([now, Math.round(v * 1000) / 1000]);
+      };
+      if (el.style.opacity) put("opacity", parseFloat(el.style.opacity));
+      if (el.style.transform && el.style.transform !== "none") {
+        try {
+          const m = new DOMMatrix(getComputedStyle(el).transform);
+          put("translateX", m.e);
+          put("translateY", m.f);
+          put("scale", Math.hypot(m.a, m.b));
+          put("rotate", (Math.atan2(m.b, m.a) * 180) / Math.PI);
+        } catch { /* unparsable transform */ }
+      }
+    }
+    dirty.clear();
+  };
+  new MutationObserver((list) => {
+    for (const r of list) if (r.target instanceof HTMLElement) dirty.add(r.target);
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["style"] });
+
+  const tick = () => {
+    try {
+      readAnimations();
+      if (dirty.size) readStyles(performance.now());
+    } catch { /* never break the page being recorded */ }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+
+  (window as unknown as { __motionlens: () => RawCapture }).__motionlens = () => ({
+    origin: performance.timeOrigin,
+    animations,
+    tracks: [...tracks.values()].flatMap((t) => Object.values(t)),
+  });
+}
+
+const NAMED: [string, [number, number, number, number]][] = [
+  ["linear", [0, 0, 1, 1]],
+  ["ease", [0.25, 0.1, 0.25, 1]],
+  ["ease-in", [0.42, 0, 1, 1]],
+  ["ease-out", [0, 0, 0.58, 1]],
+  ["ease-in-out", [0.42, 0, 0.58, 1]],
+  ["cubic-bezier(0.22, 1, 0.36, 1)", [0.22, 1, 0.36, 1]],
+  ["cubic-bezier(0.16, 1, 0.3, 1)", [0.16, 1, 0.3, 1]],
+  ["cubic-bezier(0.33, 1, 0.68, 1)", [0.33, 1, 0.68, 1]],
+  ["cubic-bezier(0.65, 0, 0.35, 1)", [0.65, 0, 0.35, 1]],
+  ["cubic-bezier(0.76, 0, 0.24, 1)", [0.76, 0, 0.24, 1]],
+  ["cubic-bezier(0.32, 0, 0.67, 0)", [0.32, 0, 0.67, 0]],
+  ["cubic-bezier(0.34, 1.56, 0.64, 1)", [0.34, 1.56, 0.64, 1]],
+];
+
+/** Split a sampled value into moves, and name the curve each one follows. */
+export function fitTrack(samples: [number, number][]) {
+  const moves: { start: number; duration: number; from: number; to: number; easing: string }[] = [];
+  let run: [number, number][] = [];
+  const flush = () => {
+    const pts = run;
+    run = [];
+    if (pts.length < 5) return;
+    const [t0, from] = pts[0];
+    const [t1, to] = pts[pts.length - 1];
+    const span = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
+    if (span < 0.01 || Math.abs(to - from) < span * 0.2 || t1 - t0 < 60) return;
+    let best = "", err = Infinity;
+    for (const [name, curve] of NAMED) {
+      const e = pts.reduce((s, [t, v]) => s + Math.abs((v - from) / (to - from) - bezierAt(curve, (t - t0) / (t1 - t0))), 0) / pts.length;
+      if (e < err) [best, err] = [name, e];
+    }
+    const overshoots = pts.some(([, v]) => (v - from) / (to - from) > 1.02);
+    moves.push({ start: t0, duration: t1 - t0, from, to, easing: err < 0.05 ? `≈ ${best}` : overshoots ? "spring / overshoot" : `custom, nearest ${best}` });
+  };
+  for (const s of samples) {
+    const last = run[run.length - 1];
+    if (last && s[0] - last[0] > 100) flush();
+    if (run.length === 1 && run[0][1] === s[1]) run = []; // still waiting to move
+    run.push(s);
+  }
+  flush();
+  return moves;
+}
+
+const UNIT: Record<string, string> = { translateX: "px", translateY: "px", rotate: "deg" };
+
+/** Epoch ms when the page's first one-shot animation began, if any. */
+export function firstMotion(raw: RawCapture): number | null {
+  const starts = raw.animations.filter((a) => a.iterations !== "infinite").map((a) => a.start);
+  return starts.length ? raw.origin + Math.min(...starts) : null;
+}
+
+export function summarize(raw: RawCapture, clipStartEpochMs: number, clipMs: number): MeasuredMotion[] {
+  const shift = raw.origin - clipStartEpochMs;
+  type Row = MeasuredMotion & { group: string };
+  const rows: Row[] = [];
+  for (const a of raw.animations) {
+    for (const p of a.props) {
+      rows.push({
+        element: a.el, group: a.group, source: a.source, property: p.name, from: p.from, to: p.to,
+        start_ms: Math.round(a.start + shift), duration_ms: Math.round(a.duration),
+        // CSS puts the curve on keyframes; the Web Animations API may put it on the effect.
+        easing: a.easing !== "linear" ? a.easing : p.easing, iterations: a.iterations,
+      });
+    }
+  }
+  for (const t of raw.tracks) {
+    const unit = UNIT[t.prop] ?? "";
+    for (const m of fitTrack(t.samples)) {
+      const n = (v: number) => `${Math.round(v * 100) / 100}${unit}`;
+      rows.push({
+        element: t.el, group: t.group, source: "js-style", property: t.prop, from: n(m.from), to: n(m.to),
+        start_ms: Math.round(m.start + shift), duration_ms: Math.round(m.duration), easing: m.easing, iterations: 1,
+      });
+    }
+  }
+
+  // A one-shot that began before the clip did belongs to something else (the entrance, when filming a hover).
+  const inClip = (r: Row) => r.start_ms < clipMs && (r.iterations === "infinite" || r.start_ms >= -100);
+
+  // Siblings doing the same thing one after another are one staggered motion.
+  const groups = new Map<string, Row[]>();
+  for (const r of rows.filter(inClip)) {
+    const round = r.source === "js-style" ? Math.round(r.duration_ms / 50) : r.duration_ms;
+    const key = [r.group, r.source, r.property, r.from, r.to, round, r.easing, r.iterations].join("|");
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  return [...groups.values()]
+    .map((g): MeasuredMotion => {
+      g.sort((a, b) => a.start_ms - b.start_ms);
+      const { group: _group, ...first } = g[0];
+      if (g.length === 1) return first;
+      const stagger = Math.round((g[g.length - 1].start_ms - first.start_ms) / (g.length - 1));
+      return { ...first, count: g.length, stagger_ms: stagger };
+    })
+    .sort((a, b) => a.start_ms - b.start_ms)
+    .slice(0, 40);
+}

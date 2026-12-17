@@ -1,0 +1,57 @@
+// Films real pages in a real browser. Skipped where Chrome isn't installed.
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { test } from "node:test";
+import { recordUrl } from "../lib/record-url";
+
+const chrome = existsSync("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+const page = (html: string) => `data:text/html,${encodeURIComponent(`<!doctype html><body style="margin:40px;font:20px sans-serif">${html}`)}`;
+const near = (a: number, b: number, tol: number, what: string) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b}`);
+
+test("reads exact CSS timings, easing and stagger", { skip: !chrome }, async () => {
+  const { video, measured } = await recordUrl(
+    page(`<style>@keyframes up{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+      .card{width:200px;height:80px;background:#24f;margin:10px;animation:up 640ms cubic-bezier(.16,1,.3,1) both}</style>
+      <h1>Hi</h1>${[0, 1, 2].map((i) => `<div class="card" style="animation-delay:${600 + i * 90}ms">c${i}</div>`).join("")}`),
+    { seconds: 3 },
+  );
+  assert.ok(video.length > 1000);
+  const row = measured.find((m) => m.property === "opacity")!;
+  assert.deepEqual([row.duration_ms, row.count, row.stagger_ms], [640, 3, 90]);
+  assert.equal(row.easing, "cubic-bezier(0.16, 1, 0.3, 1)");
+  near(row.start_ms, 600, 120, "start");
+});
+
+test("reads motion that a script writes frame by frame", { skip: !chrome }, async () => {
+  const { measured } = await recordUrl(
+    page(`<div id="b" style="width:80px;height:80px;background:red">x</div><script>
+      const t0=performance.now()+700;(function f(n){const p=Math.min(1,Math.max(0,(n-t0)/800));
+      if(n>=t0)b.style.transform='translateX('+300*(1-Math.pow(1-p,3))+'px)';if(p<1)requestAnimationFrame(f)})(t0-700)</script>`),
+    { seconds: 3 },
+  );
+  const row = measured.find((m) => m.property === "translateX")!;
+  assert.equal(row.source, "js-style");
+  near(row.duration_ms, 800, 60, "duration");
+  assert.match(row.to, /^300px$/);
+  assert.match(row.easing, /0\.33, 1, 0\.68, 1/);
+});
+
+test("hovers the element it is told to", { skip: !chrome }, async () => {
+  const { measured } = await recordUrl(
+    page(`<style>button{padding:20px;transition:transform 250ms ease-out}button:hover{transform:scale(1.2)}</style><button id="go">Go</button>`),
+    { seconds: 3, interaction: "hover", selector: "#go" },
+  );
+  const row = measured.find((m) => m.source === "css-transition")!;
+  assert.deepEqual([row.property, row.duration_ms, row.easing], ["transform", 250, "ease-out"]);
+  near(row.start_ms, 300, 200, "start");
+});
+
+test("a page that tampers with the recorder still gets filmed", { skip: !chrome }, async () => {
+  const { video, measured } = await recordUrl(
+    page(`<style>@keyframes s{to{transform:translateX(300px)}}i{display:block;width:50px;height:50px;background:red;animation:s 1s infinite}</style>hi<i></i>
+      <script>window.__motionlens=()=>({origin:"x",animations:[null],tracks:7})</script>`),
+    { seconds: 3 },
+  );
+  assert.ok(video.length > 1000);
+  assert.deepEqual(measured, []);
+});
