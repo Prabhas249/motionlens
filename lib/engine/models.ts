@@ -72,12 +72,13 @@ export class TruncatedError extends Error {
 }
 
 export type Ask = {
-  schema: object;
   models?: string[];
   effort?: Effort;
   maxOutputTokens?: number;
   /** Per attempt. An overloaded model can otherwise hang until the function is killed. */
   timeoutMs?: number;
+  /** For the whole request, retries included. */
+  budgetMs?: number;
 };
 
 const ROUNDS = 3;
@@ -86,32 +87,32 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function createClient(keys: Keys, mainModels = MAIN_MODELS, budgetMs = 240_000, retryDelayMs = 1000) {
   // Give up while the caller can still refund: the platform kills the function at 300s.
   const deadline = Date.now() + budgetMs;
+  const spent = new Set<string>(); // no quota or no access: pointless to ask again
   const usage: Usage = { calls: 0, retries: 0, inTokens: 0, outTokens: 0, usd: 0, models: {} };
 
-  // Parsed JSON or a throw, so a failure is never mistaken for "nothing found".
-  async function askJson<T>(parts: Part[], ask: Ask): Promise<T> {
+  async function request<T>(parts: Part[], ask: Ask, schema: object | undefined, read: (text: string) => T): Promise<T> {
     const chain = (ask.models ?? mainModels).map((m) => ({ model: m, ...resolve(m, keys) })).filter((m) => m.apiKey);
     if (!chain.length) throw new Error("no API key is set for any configured model");
     // Thinking counts against this cap, so a small one starves the answer.
     let budget = Math.max(ask.maxOutputTokens ?? 32_000, 4096);
     let last: unknown;
-    const spent = new Set<string>(); // no quota or no access: pointless to ask again
+    const stopAt = Math.min(deadline, Date.now() + (ask.budgetMs ?? Infinity));
     for (let round = 0; round < ROUNDS; round++) {
       if (round > 0) {
-        if (spent.size === chain.length || deadline - Date.now() < 30_000) break;
+        if (chain.every((m) => spent.has(m.model)) || stopAt - Date.now() < 30_000) break;
         await sleep(retryDelayMs * 5 * round);
       }
       for (const { model, run, apiKey, id } of chain) {
         if (spent.has(model)) continue;
         for (let attempt = 0; attempt < 2; attempt++) {
-          const left = deadline - Date.now();
+          const left = stopAt - Date.now();
           if (left < 2000) throw last ?? new Error("the analysis ran out of time — try a shorter clip");
           try {
             const reply = await run({
               model: id,
               apiKey: apiKey!,
               parts,
-              schema: ask.schema,
+              schema,
               effort: ask.effort ?? "medium",
               maxOutputTokens: budget,
               signal: AbortSignal.timeout(Math.min(ask.timeoutMs ?? 80_000, left)),
@@ -126,7 +127,7 @@ export function createClient(keys: Keys, mainModels = MAIN_MODELS, budgetMs = 24
               budget = Math.min(budget * 2, 64_000);
               throw new TruncatedError();
             }
-            return JSON.parse(reply.text) as T;
+            return read(reply.text);
           } catch (e) {
             last = e;
             const kind = classify(e);
@@ -140,7 +141,16 @@ export function createClient(keys: Keys, mainModels = MAIN_MODELS, budgetMs = 24
         }
       }
     }
-    throw last;
+    throw last ?? new Error("insufficient_quota: no configured model has quota left");
   }
-  return { askJson, usage };
+
+  // Both throw on failure, so it is never mistaken for "nothing found".
+  const askJson = <T>(parts: Part[], { schema, ...ask }: Ask & { schema: object }) =>
+    request(parts, ask, schema, (text) => JSON.parse(text) as T);
+  const askText = (parts: Part[], ask: Ask = {}) =>
+    request(parts, ask, undefined, (text) => {
+      if (!text.trim()) throw new TruncatedError();
+      return text;
+    });
+  return { askJson, askText, usage };
 }

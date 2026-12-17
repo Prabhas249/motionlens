@@ -10,7 +10,8 @@ export type Request = {
   model: string;
   apiKey: string;
   parts: Part[];
-  schema: object;
+  /** Omit for plain text. */
+  schema?: object;
   effort: Effort;
   maxOutputTokens: number;
   signal: AbortSignal;

@@ -327,7 +327,7 @@ server.tool(
         "Analysis depth. DEFAULT 'standard' (fast, ~40s, core motion). Use 'precision' (multi-pass, ~1-2 min, most ACCURATE — best for the final recreation) ONLY when the user explicitly asks (e.g. says 'precise', 'precision', 'final', 'most accurate'). 'annotated' adds a callout storyboard.",
       ),
     framework: z
-      .enum(["Framer Motion", "CSS", "GSAP", "Tailwind"])
+      .enum(["Framer Motion", "CSS", "GSAP", "Tailwind", "React Native"])
       .optional()
       .describe(
         "Target framework for the generated code (default 'Framer Motion'). Use whichever the user names; if they mention React/motion use Framer Motion, plain web use CSS, timelines use GSAP.",
@@ -386,7 +386,7 @@ server.tool(
       .optional()
       .describe("Analysis depth. DEFAULT 'standard' (fast ~40s). Use 'precision' (~2min, most accurate) ONLY when the user asks for it."),
     framework: z
-      .enum(["Framer Motion", "CSS", "GSAP", "Tailwind"])
+      .enum(["Framer Motion", "CSS", "GSAP", "Tailwind", "React Native"])
       .optional()
       .describe("Target framework for the code (default Framer Motion)."),
     include_storyboard: z.boolean().optional().describe("Return storyboard keyframe images (default true)."),

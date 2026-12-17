@@ -30,8 +30,7 @@ export const google: Provider = async (req) => {
     config: {
       abortSignal: req.signal,
       maxOutputTokens: req.maxOutputTokens,
-      responseMimeType: "application/json",
-      responseSchema: req.schema,
+      ...(req.schema && { responseMimeType: "application/json", responseSchema: req.schema }),
       thinkingConfig: { thinkingLevel: LEVEL[req.effort] },
     },
   });

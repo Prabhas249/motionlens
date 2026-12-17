@@ -11,7 +11,12 @@ export const openaiCompatible =
       {
         model: req.model,
         max_completion_tokens: req.maxOutputTokens,
-        response_format: { type: "json_schema", json_schema: { name: "result", strict: true, schema: toJsonSchema(req.schema) } },
+        ...(req.schema && {
+          response_format: {
+            type: "json_schema" as const,
+            json_schema: { name: "result", strict: true, schema: toJsonSchema(req.schema) },
+          },
+        }),
         messages: [
           {
             role: "user",

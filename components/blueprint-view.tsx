@@ -132,7 +132,8 @@ export function BlueprintView({
         return;
       }
       if (!res.ok || !res.body) {
-        setCode("Failed to generate code.");
+        const body = await res.json().catch(() => null);
+        if (live()) setCode(body?.error ?? "Failed to generate code.");
         return;
       }
       // Stream the code in live so it appears as it's written.
@@ -429,7 +430,7 @@ export function BlueprintView({
           <Section title="Code">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                {["Framer Motion", "CSS", "GSAP", "Tailwind"].map((fw) => (
+                {["Framer Motion", "CSS", "GSAP", "Tailwind", "React Native"].map((fw) => (
                   <button
                     key={fw}
                     disabled={genning}
