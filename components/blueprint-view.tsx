@@ -1,40 +1,39 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, Copy, Check, RotateCcw, AlertCircle, Clapperboard } from "lucide-react";
+import { Loader2, Copy, Check, RotateCcw, AlertCircle, Clapperboard, Download } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { WaveSpinner } from "@/components/ui/wave-spinner";
 import AnnotatedFrame from "@/app/AnnotatedFrame";
+import { MotionTimeline } from "@/components/motion-timeline";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { isTimed, ms, slug, toMarkdown } from "@/lib/blueprint-export";
+import type { Blueprint } from "@/lib/engine/types";
 
 export type Mode = "standard" | "annotated" | "precision";
 export type Frame = {
   img: string;
   label?: string;
+  t?: number;
   annotations?: { bbox?: number[]; label?: string; arrow?: string; glyph?: string }[];
 };
-export type Mo = {
-  element?: string;
-  change?: string;
-  motion_class?: string;
-  from?: string;
-  to?: string;
-  confidence?: string;
-  inferred?: boolean;
-  purpose?: string;
-};
-export type Blueprint = {
-  summary?: string;
-  story?: string;
-  beats?: string[];
-  timeline?: { t?: string; event?: string }[];
-  motion?: Mo[];
-  feel?: string[];
-  blind_spots?: string[];
-  agent_prompt?: string;
-  confidence?: string;
-};
+export type { Blueprint } from "@/lib/engine/types";
+
+function download(name: string, type: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const CONF: Record<string, string> = {
   high: "text-emerald-400 border-emerald-400/30 bg-emerald-400/10",
@@ -240,9 +239,28 @@ export function BlueprintView({
         <span className="text-xs text-muted-foreground">
           {mode === "precision" ? "Precision" : "Standard"} analysis
         </span>
-        <Button variant="outline" size="sm" onClick={onReset} className="h-7 gap-1.5 text-xs">
-          <RotateCcw className="size-3.5" /> New analysis
-        </Button>
+        <div className="flex items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="h-7 gap-1.5 text-xs" />}>
+              <Download className="size-3.5" /> Export
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onClick={() => download(`${slug(bp.summary)}.md`, "text/markdown", toMarkdown(bp, frames, codeCacheRef.current))}
+              >
+                Markdown
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => download(`${slug(bp.summary)}.json`, "application/json", JSON.stringify(bp, null, 2))}
+              >
+                JSON
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button variant="outline" size="sm" onClick={onReset} className="h-7 gap-1.5 text-xs">
+            <RotateCcw className="size-3.5" /> New analysis
+          </Button>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -307,6 +325,12 @@ export function BlueprintView({
                           setLightbox({ src, caption: f.annotations?.[0]?.label || f.label })
                         }
                       />
+                      {f.t !== undefined && (
+                        <p className="mt-1.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {f.t.toFixed(2)}s
+                          {frames[i + 1]?.t !== undefined && ` · next in ${ms((frames[i + 1].t! - f.t) * 1000)}`}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <div key={i} className="min-w-[200px] max-w-[280px]">
@@ -337,6 +361,17 @@ export function BlueprintView({
                   </li>
                 ))}
               </ol>
+            </Section>
+          )}
+
+          {bp.motion?.some(isTimed) && (
+            <Section title="Timeline">
+              <MotionTimeline motion={bp.motion} />
+              {!!bp.measured?.length && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Based on {bp.measured.length} animation{bp.measured.length === 1 ? "" : "s"} read from the live page.
+                </p>
+              )}
             </Section>
           )}
 

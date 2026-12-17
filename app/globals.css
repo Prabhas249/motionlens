@@ -10,7 +10,9 @@
    follows light/dark — see the `body { @apply bg-background text-foreground }`
    rule at the end of this file. */
 @layer base {
-  * { box-sizing: border-box; }
+  /* No visible scroll bars anywhere; everything still scrolls. */
+  * { box-sizing: border-box; scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
   body {
     margin: 0;
   }

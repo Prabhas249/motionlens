@@ -1,0 +1,28 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { easingOf, ms, slug, toMarkdown } from "../lib/blueprint-export";
+
+test("file names come from the title", () => {
+  assert.equal(slug("A clean, two-beat load entrance!"), "a-clean-two-beat-load-entrance");
+  assert.equal(slug("../../etc"), "etc");
+  assert.equal(slug(undefined), "motion-blueprint");
+});
+
+test("times read naturally", () => assert.deepEqual([ms(240), ms(1000), ms(1530)], ["240ms", "1s", "1.53s"]));
+
+test("markdown keeps its table intact and fences code safely", () => {
+  const md = toMarkdown(
+    { summary: "T", motion: [{ element: "a|b\nc", start_ms: 300, duration_ms: 200, bezier: [0, 0, 0.2, 1] }, { element: "old" }] },
+    [{ t: 0.42, annotations: [{ label: "Fades in" }] }],
+    { CSS: "x ``` y" },
+  );
+  assert.match(md, /\| a\\\|b c \| – \| – \| 300ms \| 200ms \| cubic-bezier\(0, 0, 0\.2, 1\) \| – \|/);
+  assert.match(md, /\| old \| – \| – \| – \| – \| – \| – \|/);
+  assert.match(md, /1\. \*\*0\.42s\*\* Fades in/);
+  assert.match(md, /````html\nx ``` y\n````/);
+});
+
+test("a straight-line bezier is called linear", () => {
+  assert.equal(easingOf({ bezier: [0, 0, 1, 1] }), "linear");
+  assert.equal(easingOf({ easing: "ease-out" }), "ease-out");
+});

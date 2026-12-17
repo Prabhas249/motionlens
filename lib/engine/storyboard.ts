@@ -20,7 +20,8 @@ async function fileToUrl(file: string): Promise<string | null> {
 }
 
 export type Ann = { bbox?: number[]; label?: string; arrow?: string; glyph?: string };
-export type Frame = { img: string; label: string; annotations?: Ann[] };
+/** `t`: seconds into the clip, when the panel was placed at a known moment. */
+export type Frame = { img: string; label: string; t?: number; annotations?: Ann[] };
 
 // Keyword fallback so a glyph is always present even if the model omits it (mirrors the renderer's copy).
 function glyphFromLabel(label: string, arrow?: string): string {
@@ -121,7 +122,7 @@ export async function buildStoryboard(
           return { bbox: boxes[j] ?? seed, label: labels[j], arrow, glyph: a?.glyph || glyphFromLabel(labels[j], arrow) };
         });
         const img = await fileToUrl(file);
-        return img ? { img, label: annotations[0]?.label || "", annotations } : null;
+        return img ? { img, label: annotations[0]?.label || "", t, annotations } : null;
       }),
     );
     out.push(...built.filter((f): f is Frame => !!f));
