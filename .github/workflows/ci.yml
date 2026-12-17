@@ -19,6 +19,7 @@ jobs:
       # Strict TypeScript, no emit. The full `next build` needs live service
       # credentials (Supabase, R2, Dodo), so it runs in the deploy pipeline.
       - run: npm run typecheck
+      - run: npm test
 
   mcp:
     name: MCP package build

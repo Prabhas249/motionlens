@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { dodoFetch } from "@/lib/dodo";
-import { r2Delete } from "@/lib/r2";
+import { r2Delete, r2DeletePrefix } from "@/lib/r2";
 
 export const runtime = "nodejs";
 
@@ -51,6 +51,8 @@ export async function DELETE() {
   }
   const keys = (media ?? []).flatMap((m) => [m.clip_key, m.frames_key]).filter((k): k is string => !!k);
   await Promise.all(keys.map((k) => r2Delete(k)));
+  // Corrections and any orphaned uploads have no row, so sweep the user's prefix too.
+  await r2DeletePrefix(`${user.id}/`).catch((e) => console.error("[account] R2 sweep failed:", e));
   await supabase.auth.signOut();
   return Response.json({ ok: true });
 }

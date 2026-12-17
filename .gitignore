@@ -19,3 +19,4 @@ motionlens-output/
 .conductor/
 skills-lock.json
 *.bak
+bench/clips/
