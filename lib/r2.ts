@@ -86,3 +86,15 @@ export async function r2Delete(key: string): Promise<void> {
     /* best effort */
   }
 }
+
+// Delete everything a user owns, including objects no database row points at.
+export async function r2DeletePrefix(prefix: string): Promise<void> {
+  if (!/^[0-9a-f-]{36}\/$/i.test(prefix)) throw new Error("Refusing to delete an unscoped prefix");
+  for (let page = 0; page < 50; page++) {
+    const res = await r2.fetch(`${BASE}?list-type=2&max-keys=500&prefix=${encodeURIComponent(prefix)}`);
+    if (!res.ok) throw new Error(`R2 list failed (${res.status})`);
+    const keys = [...(await res.text()).matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) => m[1]);
+    if (!keys.length) return;
+    await Promise.all(keys.map((k) => r2Delete(k)));
+  }
+}
