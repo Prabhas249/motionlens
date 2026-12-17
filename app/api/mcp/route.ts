@@ -2,7 +2,8 @@ import { z } from "zod";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { userIdFromApiKey, adminClient } from "@/lib/api-key";
 import { r2Put } from "@/lib/r2";
-import { recordUrl } from "@/lib/record-url";
+import type { MeasuredMotion } from "@/lib/engine/types";
+import { recordUrl, type Recording } from "@/lib/record-url";
 import { assertPublicUrl, fetchPublic, readCapped, UnsafeUrlError } from "@/lib/safe-url";
 
 export const runtime = "nodejs";
@@ -46,6 +47,7 @@ async function stageAndAnalyze(
   ctype: string,
   mode: string | undefined,
   context: string | undefined,
+  measured: MeasuredMotion[] = [],
 ) {
   const clipKey = `${auth.userId}/mcp/${crypto.randomUUID()}.${ext}`;
   if (!(await r2Put(clipKey, buf, ctype))) {
@@ -55,6 +57,7 @@ async function stageAndAnalyze(
   form.set("clipKey", clipKey);
   form.set("mode", mode || "standard"); // the API maps non-precision to the standard (annotated) pipeline
   if (context?.trim()) form.set("context", context.trim());
+  if (measured.length) form.set("measured", JSON.stringify(measured));
   const res = await fetch(`${auth.origin}/api/analyze`, {
     method: "POST",
     headers: { "x-api-key": auth.token },
@@ -125,29 +128,34 @@ const handler = createMcpHandler(
 
     server.tool(
       "analyze_url",
-      "Record a live website/app at an https URL with a headless browser (1440×900, real frame timing) and analyze its animation into a Motion Blueprint. Best for AUTO-PLAYING motion: page-load choreography, hero entrances, marquees, carousels, loaders. There is no cursor — hover/click/scroll-driven interactions will NOT appear; record those manually and use analyze_clip. Spends credits like any analysis (standard 2 / precision 3). Takes 1–3 minutes.",
+      "Open a live page in a headless browser, film its animation and read the real durations, easings, delays and staggers out of the running page (CSS, Web Animations, and libraries that write inline styles such as GSAP). Returns a Motion Blueprint; its `measured` rows come from the page itself, so prefer them over estimates (an easing marked ≈ is the closest fit). Use `interaction` for scroll reveals, hover states and click-driven motion. Canvas/WebGL/video motion is estimated from the film. Spends credits (standard 2 / precision 3). Takes 1–3 minutes.",
       {
         url: z.string().url().describe("The page to record, e.g. https://feather.computer."),
         seconds: z.number().int().min(3).max(30).optional()
           .describe("How long to record (default 10; capped at 10 in precision mode, 30 in standard)."),
+        interaction: z.enum(["load", "scroll", "hover", "click"]).optional()
+          .describe("What to film: load = entrance/auto-playing motion (default), scroll = scroll-triggered reveals, hover/click = the element given by `selector`."),
+        selector: z.string().max(300).optional()
+          .describe("CSS selector of the element to hover or click, e.g. 'nav a:first-child'."),
+        viewport: z.enum(["desktop", "mobile"]).optional().describe("desktop 1440×900 (default) or mobile 390×844."),
         mode: z.enum(["standard", "precision"]).optional()
           .describe("standard = blueprint + storyboard (default) · precision = deepest multi-pass"),
         context: z.string().max(500).optional()
           .describe("Optional focus, e.g. 'focus on the hero cards, ignore the nav'."),
       },
-      async ({ url, seconds, mode, context }, extra) => {
+      async ({ url, seconds, interaction, selector, viewport, mode, context }, extra) => {
         const auth = authOf(extra);
         if (!auth.userId) return text("Not authorized.");
         const capS = mode === "precision" ? 10 : 30;
         const recS = Math.min(seconds || 10, capS);
-        let buf: Buffer;
+        let rec: Recording;
         try {
           await assertPublicUrl(url);
-          buf = await recordUrl(url, recS);
+          rec = await recordUrl(url, { seconds: recS, interaction, selector, mobile: viewport === "mobile" });
         } catch (e) {
           return text(`Couldn't record ${url} — ${e instanceof Error ? e.message : "the page failed to load."}`);
         }
-        return stageAndAnalyze(auth, buf, "mp4", "video/mp4", mode, context);
+        return stageAndAnalyze(auth, rec.video, "mp4", "video/mp4", mode, context, rec.measured);
       },
     );
 
