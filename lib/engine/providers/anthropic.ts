@@ -14,7 +14,10 @@ export const anthropic: Provider = async (req) => {
         // If a safety classifier declines a clip, the API re-runs it on another Claude model.
         // Haiku has no such fallback.
         ...(req.model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
-        output_config: { effort: req.effort, format: { type: "json_schema", schema: toJsonSchema(req.schema) } },
+        output_config: {
+          effort: req.effort,
+          ...(req.schema && { format: { type: "json_schema" as const, schema: toJsonSchema(req.schema) } }),
+        },
         messages: [
           {
             role: "user",

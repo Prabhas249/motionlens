@@ -1,5 +1,7 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { streamText, convertToModelMessages, type UIMessage } from "ai";
+import { MAIN_MODELS } from "@/lib/engine/models";
+import { allow } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -9,13 +11,17 @@ export const maxDuration = 60;
 // so we pass it explicitly to avoid duplicating the env var.
 const google = createGoogleGenerativeAI({ apiKey: process.env.GEMINI_API_KEY });
 
-const MODEL = "gemini-3-flash-preview";
+// Chat streams through the AI SDK, so it uses the first Gemini model in the engine's list.
+const MODEL = MAIN_MODELS.find((m) => m.startsWith("gemini-")) ?? "gemini-3.8-flash";
 
 export async function POST(req: Request) {
   // Signed-in users only — otherwise this is an open proxy to our model key.
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return Response.json({ error: "Not signed in" }, { status: 401 });
+  if (!allow(`chat:${user.id}`, 60, 60 * 60_000)) {
+    return Response.json({ error: "Too many messages. Try again in an hour." }, { status: 429 });
+  }
 
   const { messages, blueprint }: { messages: UIMessage[]; blueprint?: unknown } = await req.json();
 

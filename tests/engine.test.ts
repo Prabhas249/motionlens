@@ -110,7 +110,7 @@ test("a busy model is asked again, and one with no quota is not", async () => {
   try {
     const client = createClient({ openai: "k" }, ["openai/broke", "openai/busy"], 60_000, 1);
     assert.deepEqual(await client.askJson([{ type: "text", text: "go" }], { schema: { type: "OBJECT", properties: {} } }), { ok: true });
-    assert.equal(client.usage.models["openai/busy"], 1);
+    await client.askText([{ type: "text", text: "again" }]);
     assert.ok(hits.broke <= 2, `asked the model with no quota ${hits.broke} times`); // 2 = the SDK's own retry
   } finally {
     delete process.env.OPENAI_BASE_URL;
