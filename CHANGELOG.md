@@ -4,6 +4,24 @@ Notable changes to MotionLens. Dates are the date a change landed on `main`.
 
 ## Unreleased
 
+### Added
+
+- URL analyses read real durations, easings, delays and staggers from the running page, and can film scroll, hover, click and a mobile viewport (#15).
+- Engine v2: newer models, fallbacks, and optional Claude, OpenAI and OpenRouter support (#14).
+- Every motion has a start time, duration and bezier (#14), shown as a timeline in the dashboard.
+- Export an analysis as Markdown or JSON, and timestamps under storyboard frames.
+- React Native code generation (#16).
+- `npm run bench` scores any model against clips with known timings, and `npm test` runs in CI.
+
+### Fixed
+
+- Storyboard corrections were never saved in production (#13).
+- Account deletion now removes every stored file of that user (#13).
+- Precision's mechanic check was cut off by its own output limit (#14).
+- A busy or hanging model no longer ends the run without a refund (#14).
+
+### Docs
+
 - README quick start, Cursor/Claude Desktop config, contributing section; CONTRIBUTING first-PR guide; Code of Conduct.
 
 ## v1.0.1 — 2026-12-14
