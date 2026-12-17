@@ -42,10 +42,10 @@ export function toMarkdown(bp: Blueprint, frames: ExportFrame[] = [], code: Reco
     out.push(
       "## Read from the live page",
       table(
-        ["Element", "Property", "From → to", "Start", "Duration", "Easing", "Stagger"],
+        ["Element", "Property", "From → to", "Start", "Duration", "Easing", "Stagger", "Repeats"],
         bp.measured.map((m) => [
           m.element, m.property, `${m.from} → ${m.to}`, ms(m.start_ms), ms(m.duration_ms), m.easing,
-          m.count ? `${ms(m.stagger_ms ?? 0)} × ${m.count}` : "",
+          m.count ? `${ms(m.stagger_ms ?? 0)} × ${m.count}` : "", m.iterations === 1 ? "" : m.iterations === "infinite" ? "forever" : `${m.iterations}×`,
         ]),
       ),
     );

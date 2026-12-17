@@ -35,6 +35,7 @@ jobs:
           cache: npm
           cache-dependency-path: mcp/package-lock.json
       - run: npm ci
+      - run: npm run typecheck
       - run: npm run build
-      - name: Smoke-test the bin starts
-        run: test -x dist/index.js || node -e "require('fs').accessSync('dist/index.js')"
+      # Starts the server like an MCP client would, and measures a page in real Chrome.
+      - run: npm test

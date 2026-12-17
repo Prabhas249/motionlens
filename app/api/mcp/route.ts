@@ -4,6 +4,7 @@ import { userIdFromApiKey, adminClient } from "@/lib/api-key";
 import { r2Put } from "@/lib/r2";
 import type { MeasuredMotion } from "@/lib/engine/types";
 import { recordUrl, type Recording } from "@/lib/record-url";
+import { serverBrowser } from "@/lib/server-browser";
 import { assertPublicUrl, fetchPublic, readCapped, UnsafeUrlError } from "@/lib/safe-url";
 
 export const runtime = "nodejs";
@@ -151,7 +152,7 @@ const handler = createMcpHandler(
         let rec: Recording;
         try {
           await assertPublicUrl(url);
-          rec = await recordUrl(url, { seconds: recS, interaction, selector, mobile: viewport === "mobile" });
+          rec = await recordUrl(url, { browser: await serverBrowser(), seconds: recS, interaction, selector, mobile: viewport === "mobile" });
         } catch (e) {
           return text(`Couldn't record ${url} — ${e instanceof Error ? e.message : "the page failed to load."}`);
         }
