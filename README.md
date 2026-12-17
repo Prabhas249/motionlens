@@ -70,7 +70,7 @@ frameworks. See one: [Linear's hero animation, decoded](https://motionlens.dev/a
 | --- | --- |
 | **1. Capture** | Upload a clip, or give it a URL — a headless Chromium records the live page. |
 | **2. Sample** | ffmpeg extracts keyframes, motion energy and scene cuts; frames are annotated for what actually moved. |
-| **3. Read** | Gemini vision reads the sequence: what moved, in what order, with what curve. |
+| **3. Read** | A vision model reads the sequence: what moved, in what order, with what curve. |
 | **4. Ship** | You get a storyboard, a timeline, a spec, and code for Framer Motion, CSS, GSAP or React Native — plus one prompt an agent can consume whole. |
 
 Two modes: **Standard** (the full annotated read, ~2 credits) and **Precision**
@@ -153,6 +153,8 @@ credits, billing, storage) also needs:
 | Variable | Used for |
 | --- | --- |
 | `GEMINI_API_KEY` | Vision analysis ([AI Studio key](https://aistudio.google.com)) |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` | Optional. Other providers for the same analysis |
+| `MOTIONLENS_MODELS` | Optional. Models to try, in order: `gemini-…`, `claude-…`, `openai/<model>`, `openrouter/<vendor>/<model>` |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Auth, profiles, analyses, API keys |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Clip + storyboard storage (Cloudflare R2) |
 | `DODO_API_KEY`, `DODO_PRODUCT_PRO`, `DODO_PRODUCT_STUDIO`, `DODO_WEBHOOK_SECRET`, `DODO_API_BASE` | Subscriptions and credits |
