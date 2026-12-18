@@ -1,169 +1,221 @@
 # Launch copy
 
-Ready to paste. Every post points at the same thing: a finished analysis someone
-can read without an account. Do not lead with the signup, the pricing or the
-stack.
+Ready to paste. Every post points at one thing a stranger can do in 20 seconds
+with no account: paste a site into motionlens.dev and get its exact animation
+timings. Don't lead with signup, pricing or the stack.
 
 The link to use everywhere:
 
-> **https://motionlens.dev/animations/linear-app-hero-animation**
+> **https://motionlens.dev**
 
-Swap it for a fresher analysis once one exists for a site the audience already
-knows (Framer, Raycast, Vercel, Linear).
+Every number in this file was measured on production on Dec 18, 2026. Re-check
+any number you change before you post it.
+
+## Before you post
+
+- [ ] **Publish npm 1.1.0** (`cd mcp && npm publish`). npm still serves 1.0.1,
+      which has no `measure_url` or `compare_urls`, and the posts below promise both.
+- [ ] **Bill the production model key.** On the free tier, the blueprint takes 2.5–4
+      minutes on production, against about 1 minute locally. The timings table
+      doesn't depend on the key: it shows at ~18s either way.
+- [ ] **README quick start.** It still leads with "get an API key". After the publish,
+      lead with `measure_url`, which needs no key.
+- [ ] **Record the clip** for X and the Show HN comment: paste linear.app → timings
+      table at ~18s → scroll the rows → Copy timings → paste into Claude Code.
+      Real speed, no cuts, 20–30s.
+- [ ] Run linear.app, raycast.com and stripe.com from a logged-out browser on a phone.
 
 ---
 
 ## Show HN
 
-**Title**
+**Title** (HN rules: no superlatives, no "the best")
 
 ```
-Show HN: MotionLens – turn a UI animation into a spec an AI agent can build from
+Show HN: MotionLens – read a site's exact animation timings for your coding agent
 ```
 
-**First comment (post it immediately — HN asks you to)**
+**URL:** `https://motionlens.dev`
+
+**First comment (post it immediately)**
 
 ```
-Author here. The problem I hit: I can describe a layout to Claude Code, but I
-can't paste a video into it. "Make the hero animate in like Linear" gets me a
-guess, because the model has never seen the thing I'm pointing at.
+Author here. Coding agents are good at layout and bad at motion. "Make the hero
+animate in like Linear" gets you a fade with a guessed duration, because the
+model has never seen the animation and can't watch a video.
 
-So I built the missing step. You give it a clip (or a URL); it extracts frames,
-reads the motion, and returns a structured blueprint: what triggers the
-animation, beat-by-beat choreography, per-element from/to values, durations and
-easing, storyboard keyframes with annotations, and an agent-ready prompt. Then it
-writes the implementation in Framer Motion, CSS, GSAP or React Native.
+MotionLens opens the page in a headless browser and films it, while hooks in the
+page read every animation as it runs: CSS animations and transitions, the Web
+Animations API, and libraries that write inline styles every frame, like GSAP.
+For each element you get start time, duration, easing, from → to and stagger.
+These numbers are read from the running code, not estimated from pixels.
 
-No signup needed to see the output — here's a Linear hero decoded end to end:
-https://motionlens.dev/animations/linear-app-hero-animation
+On linear.app it reads 32 animations in about 18 seconds. The headline words,
+for example: opacity 0 → 1 and translateY(20%) → none over 1s,
+cubic-bezier(.25, .1, .25, 1), 8 words staggered 30ms apart, starting 75ms after
+first paint.
 
-Two honest limitations. It cannot tell you the spring stiffness or the exact
-cubic-bezier of an easing; it gives you the curve shape and the frame timing, and
-you get to the real value in a couple of iterations. And it can't recover
-anything that isn't visible on screen — hover-only states, scroll-linked
-transforms, anything driven by input.
+Then a vision model watches the film and writes the parts code can't tell you:
+the order of beats, what's canvas or WebGL, and a storyboard. It hands all of it
+to your agent as a spec, plus Framer Motion, CSS, GSAP or React Native code.
 
-It's a paid product (credits, 5 free on signup) but the engine and API are in the
-repo, including a hosted MCP server so an agent can call it directly:
+The MCP package (npx -y motionlens-mcp) gets you two tools that need no account
+and no API key, and nothing leaves your machine:
+- measure_url: those exact timings for any page, including localhost.
+- compare_urls: films a reference page and yours, then lists every difference
+  in timing, easing and stagger. Your agent can loop on it until they match.
+
+What it can't do:
+- Canvas, WebGL and video content are estimated from the film, not read.
+- A spring that a script writes frame by frame comes back as the closest
+  cubic-bezier, marked ≈.
+- From an uploaded screen recording, every timing is an estimate.
+- Pages behind a login or a bot wall can't be filmed by the hosted version; the
+  local package uses your own Chrome.
+
+It's MIT and the whole engine is in the repo:
 https://github.com/Prabhas249/motionlens
+Measuring is free without an account. The AI blueprint has free runs per day,
+then credits.
 
-Happy to answer anything about the pipeline — frame extraction, the vision pass,
-or why video is a bad format for this.
+Happy to go into how the in-page hooks work, or why reading easing from a page
+beats estimating it from video.
 ```
 
 ---
 
 ## X / Bluesky thread
 
-**1**
+**1** *(attach the 20–30s clip; no link in this post)*
 
 ```
-You can't paste a video into Claude Code.
+Coding agents can't watch an animation.
 
-So "make the hero animate like Linear" gets you a guess.
+So "animate it like Linear" gets a guess.
 
-I built the step in between: clip → blueprint → code. 🎬
+MotionLens reads the real timings out of the running page: every duration, delay,
+easing and stagger. linear.app: 32 animations in 18 seconds.
 ```
 
-**2** *(attach a 15–20s screen recording: drop clip → blueprint appears → code appears)*
+**2**
 
 ```
-It reads the animation and writes down:
+Linear's headline, read from the page:
 
-– what triggers it
-– the beat-by-beat sequence
-– from → to per element
-– duration + easing for each
-– storyboard frames
+opacity 0 → 1
+translateY(20%) → none
+1s, cubic-bezier(.25, .1, .25, 1)
+8 words, 30ms apart, from 75ms
 
-Same data, on a page you can read without signing up.
+Not estimated from pixels. Read from the code while it ran.
 ```
 
 **3**
 
 ```
-Then it writes the implementation: Framer Motion, CSS, GSAP, React Native.
+It works with CSS animations and transitions, the Web Animations API, and GSAP-style
+inline styles.
 
-Refine per framework, or drag a wrong annotation to where it belongs and re-run.
+For what code can't tell you (canvas, WebGL, the order of beats), a vision model
+watches the film and says which numbers are estimates.
 ```
 
 **4**
 
 ```
-It also runs as an MCP server, so the agent can call it itself:
+For Claude Code, Cursor or any MCP agent:
 
-claude mcp add --transport http motionlens https://motionlens.dev/api/mcp \
-  --header "Authorization: Bearer YOUR_KEY"
+npx -y motionlens-mcp
 
-analyze_url records a live page, then analyses the recording.
+measure_url → exact timings, no key, no account, works on localhost
+compare_urls → your page vs the reference, every difference listed
+
+Build it, compare, fix, repeat.
 ```
 
 **5**
 
 ```
-What it can't do: spring stiffness, the exact bezier, hover-only states,
-scroll-linked motion. You get the curve and the frame timing.
-
-Free to try: https://motionlens.dev
+Free to try, no account: https://motionlens.dev
+MIT, whole engine in the repo: https://github.com/Prabhas249/motionlens
 ```
 
 ---
 
 ## Reddit
 
-### r/nextjs
+One subreddit per week. Write as the person who built it, and answer every comment.
 
-**Title:** I built a tool that turns a UI animation into Framer Motion code (and an MCP server your agent can call)
+### r/webdev or r/Frontend
+
+**Title:** I built a tool that reads a website's exact animation timings (durations, easings, staggers) from the running page
 
 ```
-I kept running into the same gap: I can hand Claude Code a design screenshot, but
-not a motion reference. "Animate it in like Linear's hero" produces something
-plausible that isn't the animation.
+I kept trying to copy motion from sites I liked and kept eyeballing it from
+DevTools: find the element, find the animation, guess which one fires first.
 
-So I built the missing representation. Upload a clip or point it at a URL, and it
-produces a blueprint — trigger, choreography, per-element from/to, durations and
-easing, storyboard frames with annotations — then codegen for Framer Motion, CSS,
-GSAP and React Native.
+MotionLens does that for the whole page at once. It opens the page in headless
+Chrome, films it, and reads every animation as it runs: CSS animations and
+transitions, the Web Animations API, and inline styles a library like GSAP writes
+each frame. You get a table: element, property, from → to, start, duration,
+easing, stagger.
 
-Example output, no account needed:
-https://motionlens.dev/animations/linear-app-hero-animation
+linear.app comes back with 32 animations in about 18 seconds. raycast.com with 22.
+vercel.com has none, which is also an answer: its motion isn't CSS or WAAPI.
 
-Some implementation notes people here might care about:
-- The recording path is headless Chromium with request interception, so a page
-  can't make us fetch a private address as a subresource.
-- Every user-supplied URL is resolved and refused unless it's a public IP, and
-  redirect hops are re-checked. Write-up: SECURITY.md in the repo.
-- Long outputs (blueprint + code) are written to files by the MCP server, because
-  they truncate the agent's context otherwise.
-- Storyboard frames are WebP; converting them cut ~550KB off the page.
+Free and no account: https://motionlens.dev
+MIT: https://github.com/Prabhas249/motionlens
 
-Repo: https://github.com/Prabhas249/motionlens (MIT)
+Limits: canvas/WebGL can't be read, only estimated from the film. JS springs come
+back as the closest cubic-bezier, marked ≈.
 
-Curious what you'd want it to output that it doesn't.
+What would you want it to read that it doesn't?
 ```
 
 ### r/ClaudeAI
 
-**Title:** I gave Claude Code a way to actually see an animation instead of guessing
+**Title:** My agent kept guessing animation timings, so I gave it a tool that measures them
 
 ```
-The failure mode: ask an agent to recreate a motion, get something that moves but
-isn't the motion, because the reference was a sentence.
+Claude Code builds layout fine. Motion it guesses: you point at a hero you like
+and get a 300ms ease-out fade.
 
-MotionLens is an MCP server that takes a clip or a live URL and returns a
-structured read of the animation — task list, per-element values, easing,
-duration, storyboard — plus generated code for the framework you ask for.
+MotionLens is an MCP server that films a page and reads every animation from the
+running code: start, duration, easing, from → to, stagger. Two of its tools need
+no API key and run locally:
 
-It writes the full blueprint to a file rather than dumping it into context,
-which matters more than it sounds: a Precision analysis plus code is easily
-15k tokens.
+- measure_url: exact timings for any page, including localhost
+- compare_urls: reference page vs yours, lists every difference
 
-Setup:
+So the loop becomes: measure the reference → agent builds it → compare → agent
+fixes the diff → compare again.
 
-claude mcp add --transport http motionlens https://motionlens.dev/api/mcp \
-  --header "Authorization: Bearer YOUR_API_KEY"
+claude mcp add motionlens -- npx -y motionlens-mcp
 
-5 credits on signup, no card. Docs: https://motionlens.dev/docs
+Repo (MIT): https://github.com/Prabhas249/motionlens
+```
+
+### r/nextjs
+
+**Title:** Measure the exact animation timings of any page (or your localhost) and hand them to your agent
+
+```
+Built this for my own Next.js work: point it at a page, get every animation's
+duration, delay, easing and stagger read from the running code, then a Framer
+Motion version to start from.
+
+Works on localhost through the MCP package, so you can measure the reference,
+build yours, and diff the two (compare_urls) before you ship.
+
+Implementation notes, if you're curious:
+- Recording is headless Chromium. Hooks installed before the page's own scripts
+  see CSS animations, transitions, the Web Animations API and per-frame inline styles.
+- The hosted recorder blocks every non-public address, subresources included
+  (SECURITY.md).
+- On serverless Chromium we had to switch to software compositing: one CPU plus
+  SwiftShader gave us one frame per recording.
+
+https://motionlens.dev · https://github.com/Prabhas249/motionlens (MIT)
 ```
 
 ---
@@ -173,60 +225,59 @@ claude mcp add --transport http motionlens https://motionlens.dev/api/mcp \
 **Tagline** (60 chars max)
 
 ```
-Turn any UI animation into a spec your AI agent can build from
+Exact animation timings from any page, for your AI agent
 ```
 
 **Description**
 
 ```
-Paste a clip or a URL. MotionLens reads the motion and returns a blueprint: what
-triggers it, the beat-by-beat choreography, exact from/to values per element,
-durations and easing, storyboard frames with annotations, and an agent-ready
-prompt. Then it writes the code — Framer Motion, CSS, GSAP or React Native.
+Paste a page. MotionLens films it while reading every animation from the running
+code: duration, delay, easing, from → to and stagger. Exact numbers, not
+estimates. A vision model adds what code can't tell you (beat order, canvas and
+WebGL motion, a storyboard), then it writes Framer Motion, CSS, GSAP or React
+Native code.
 
-It also runs as an MCP server, so Claude Code and Cursor can call it directly
-instead of guessing from a description.
+In Claude Code or Cursor, the MCP package measures any page, including localhost,
+with no key, and diffs your build against the reference.
 ```
 
 **First comment**
 
 ```
-Maker here. This started as a personal annoyance: I could describe a layout to an
-agent perfectly, and still get a generic fade for a hero I'd pointed at by name.
+Maker here. I made this because agents kept giving me a generic fade for heroes
+I'd pointed at by name. They can't watch video, and a description loses the
+numbers.
 
-The insight that made it work was refusing to treat video as the output format. A
-clip is a bad spec — it's dense, unlabelled and unqueryable. So the pipeline
-turns it into the thing an agent can actually use: named elements, ordered beats,
-numbers for duration and easing, and a storyboard that shows which frame each
-value comes from.
+The turn was to stop estimating from video for anything you can open in a
+browser, and read the animation from the page while it runs. On linear.app
+that's 32 exact timings in 18 seconds. Video analysis is still there for
+recordings and canvas, and marks its numbers as estimates.
 
-What it doesn't do: invent spring constants, or see states that never appear on
-screen. Those need real code or a second recording, and I'd rather say so up
-front.
-
-Try a finished analysis without an account:
-https://motionlens.dev/animations/linear-app-hero-animation
+Free without an account, and MIT on GitHub.
 ```
 
 ---
 
 ## dev.to / Hashnode
 
-**Title:** Why AI agents can't read motion (and what to feed them instead)
+**Title:** Stop estimating animation timings from video: read them from the page
 
-Outline — technical, no product pitch until the last third:
+Outline: technical, with the product only in the last section.
 
-1. A video is not a spec. Frame rate, compression and missing labels make it
-   unqueryable; an agent can't ask "what's the scale at 240ms".
-2. What an agent needs: a named element list, ordered beats, numeric
-   duration/easing, and a reference frame per value.
-3. How to get there: frame extraction on scene change, motion energy to find the
-   interesting window, a vision pass constrained by a JSON schema, and a
-   correction loop so a human can fix a bad annotation.
-4. Where the approach breaks: springs, hover states, scroll-linked motion,
-   anything invisible in one recording.
-5. The schema, in full, with a real example. Link the repo.
-6. If you want the finished version: link the gallery.
+1. Why agents fail at motion: they can't watch video, and a description loses the
+   numbers.
+2. Why video is the wrong source when you can open the page: frame rate
+   quantizes timing, compression hides small moves, easing has to be fitted to
+   noisy samples. On our small video bench (two clips), durations came out about
+   40% short.
+3. What the page already knows: `document.getAnimations()` covers CSS animations,
+   transitions and the Web Animations API. A `MutationObserver` on `style`, sampled
+   every frame, catches what libraries write inline.
+4. Hooking in before the page's own scripts, wall-clock vs screencast clocks, and
+   fitting a cubic-bezier to per-frame values (the ≈ case).
+5. What's left for a vision model: canvas, WebGL, beat order.
+6. A worked example: linear.app's headline (the numbers in the thread above).
+7. The tools: motionlens.dev, `npx -y motionlens-mcp`, the repo.
 
 ---
 
@@ -240,46 +291,49 @@ number a stranger can check without trusting you.
 **Short description (≤ 80 chars)**
 
 ```
-Read any UI animation into a blueprint, storyboard and agent-ready code.
+Exact animation timings from any page, plus blueprints and code from video.
 ```
 
 **Long description**
 
 ```
-MotionLens analyses a screen recording or a live page and returns a structured
-Motion Blueprint: the trigger, ordered choreography, per-element from/to values,
-durations and easing, storyboard keyframes with annotations, and a prompt an
-agent can implement from. It also generates Framer Motion, CSS, GSAP or React
-Native code.
+MotionLens films a page in headless Chrome and reads every animation from the
+running code: start, duration, easing, from → to and stagger, for CSS animations
+and transitions, the Web Animations API and GSAP-style inline styles.
 
-Two tools:
-- analyze_video — a clip URL you host (mp4/webm/mov, ≤ 30s standard, ≤ 10s
-  precision mode).
-- analyze_url — MotionLens records the live page in headless Chromium, then
-  analyses the recording. Good for hero sections and page transitions.
+Tools:
+- measure_url: exact timings for any page, including localhost. No key, no account,
+  nothing leaves your machine.
+- compare_urls: a reference page vs yours; lists every difference in timing,
+  easing, stagger and values. No key.
+- analyze_url: the timings plus a vision model's blueprint (beat order, canvas and
+  WebGL motion, storyboard) and Framer Motion, CSS, GSAP or React Native code.
+- analyze_video: the same blueprint from a screen recording on disk (timings are
+  estimates).
 
 Long outputs are written to files so they don't flood the agent's context.
 ```
 
-**Transport:** HTTP (`https://motionlens.dev/api/mcp`) · **stdin package:** `npx -y motionlens-mcp` · **Auth:** `Authorization: Bearer <API key from /settings>`
+**Transport:** stdio package `npx -y motionlens-mcp` (measure_url and compare_urls
+need nothing) · hosted HTTP `https://motionlens.dev/api/mcp` with
+`Authorization: Bearer <key from /mcp>`
 
 | Directory | Where to submit |
 | --- | --- |
-| Smithery | https://smithery.ai — "Add server", remote HTTP transport |
+| Smithery | https://smithery.ai: "Add server", remote HTTP transport |
 | mcp.so | https://mcp.so/submit |
 | PulseMCP | https://www.pulsemcp.com/submit |
-| Glama | https://glama.ai/mcp/servers — submit repo |
+| Glama | https://glama.ai/mcp/servers: submit the repo |
 | awesome-mcp-servers | PR one line into the relevant category |
 
 ---
 
 ## Launch-day checklist
 
-- [ ] Gallery has at least three analyses of sites the audience recognises.
-- [ ] Every gallery page loads without an account, from a logged-out browser.
-- [ ] `/docs` and `/api-reference` reflect the current tool names and headers.
-- [ ] A fresh signup can run one analysis without hitting a bug (do it yourself,
-      incognito, on a phone).
-- [ ] `claude mcp add …` works from a clean shell, pasted exactly as written.
-- [ ] Pricing page matches what checkout actually charges.
+- [ ] Everything under "Before you post" is done.
+- [ ] From a logged-out phone: paste linear.app on motionlens.dev, timings appear,
+      Copy timings works.
+- [ ] `claude mcp add motionlens -- npx -y motionlens-mcp` works from a clean
+      shell, and `measure_url https://linear.app` answers with no env set.
+- [ ] `/docs` and `/api-reference` match the tool names in the posts.
 - [ ] Reply to every comment for the first two hours. That is the whole launch.
