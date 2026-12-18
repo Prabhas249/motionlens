@@ -31,7 +31,7 @@ const pixelFontVars = [
 ].join(" ");
 
 export const viewport: Viewport = {
-  themeColor: "black",
+  themeColor: "white",
 };
 
 export const metadata: Metadata = {
@@ -83,16 +83,11 @@ export default function MarketingLayout({
     >
       <ThemeProvider
         attribute="class"
-        defaultTheme="system"
-        enableSystem
+        forcedTheme="light"
         disableTransitionOnChange
       >
+        <Navbar />
         <div className="relative mx-auto max-w-7xl">
-          {/* editorial gradient behind navbar + hero — light mode only; dark mode = fully dark */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-svh bg-background [background:radial-gradient(125%_125%_at_50%_10%,var(--background)_40%,var(--secondary)_100%)] dark:[background:var(--background)]" />
-          {/* subtle on-brand cobalt glow at the very top */}
-          <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[65vh] [background:radial-gradient(60%_50%_at_50%_0%,rgba(42,72,240,0.10),transparent_70%)]" />
-          <Navbar />
           {children}
         </div>
       </ThemeProvider>
