@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { toMarkdown } from "../../lib/blueprint-export";
+import { compareMotion, comparisonMarkdown } from "../../lib/compare";
 import { FRAMEWORKS, type Framework } from "../../lib/codegen";
 import { recordUrl, type Interaction } from "../../lib/record-url";
 import { version } from "../package.json";
@@ -158,6 +159,38 @@ server.tool(
         : "No DOM animation ran while filming. Try another `interaction` or a longer `seconds`. If the motion is canvas, WebGL or video, use analyze_url.";
       const content: Content[] = [{ type: "text", text }];
       if (final) content.push({ type: "image", data: final.toString("base64"), mimeType: "image/jpeg" });
+      return { content };
+    }),
+);
+
+server.tool(
+  "compare_urls",
+  "Check that an animation you built matches a reference: films both pages the same way, reads the exact motion on each, and lists every difference in start time, duration, easing, stagger, repeats and from → to values, plus motion missing from yours or only on yours. No AI model and no API key. Use it after recreating an animation, e.g. reference https://linear.app and yours http://localhost:3000, then fix what it lists and run it again.",
+  {
+    reference: z.string().url().describe("The page to match, e.g. https://linear.app."),
+    yours: z.string().url().describe("Your page, e.g. http://localhost:3000."),
+    interaction: page.interaction,
+    selector: z.string().max(300).optional().describe("CSS selector to hover or click on the reference page."),
+    your_selector: z.string().max(300).optional().describe("The same element on your page, if its selector differs."),
+    seconds: page.seconds,
+    viewport: page.viewport,
+  },
+  ({ reference, yours, selector, your_selector, seconds = 5, ...shared }) =>
+    attempt("compare_urls", async () => {
+      // One after the other: two pages filmed at once compete for the CPU and skew each other's timing.
+      const theirs = await film({ ...shared, url: reference, selector, seconds }, 30, true);
+      const mine = await film({ ...shared, url: yours, selector: your_selector ?? selector, seconds }, 30, true);
+      if (!theirs.measured.length) {
+        return { content: [{ type: "text", text: "No DOM animation ran on the reference page while filming. Try another `interaction` or a longer `seconds`; canvas, WebGL and video can't be measured." }] };
+      }
+      const text = `${comparisonMarkdown(compareMotion(theirs.measured, mine.measured))}\n\nMotions are paired by property and order, because the pages use different selectors. Times count from each page's first paint${
+        (shared.interaction ?? "load") === "load" ? "" : " (300ms before the interaction)"
+      }. Small gaps a viewer can't see are treated as a match.`;
+      const content: Content[] = [{ type: "text", text }];
+      for (const [label, shot] of [["Reference, final frame:", theirs.final], ["Yours, final frame:", mine.final]] as const) {
+        if (!shot) continue;
+        content.push({ type: "text", text: label }, { type: "image", data: shot.toString("base64"), mimeType: "image/jpeg" });
+      }
       return { content };
     }),
 );

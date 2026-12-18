@@ -111,7 +111,7 @@ export function installRecorder() {
   });
 }
 
-const NAMED: [string, [number, number, number, number]][] = [
+export const NAMED: [string, [number, number, number, number]][] = [
   ["linear", [0, 0, 1, 1]],
   ["ease", [0.25, 0.1, 0.25, 1]],
   ["ease-in", [0.42, 0, 1, 1]],
