@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
-import { BrandMark } from "@/components/brand-mark";
 import { siteConfig } from "@marketing/lib/config";
 import { LINEAR_SAMPLE, shortEasing } from "@marketing/lib/linear-sample";
 import { HeroStage } from "./hero-stage";
@@ -351,15 +350,25 @@ export function Faq() {
 
 export function Closing() {
   return (
-    <section className={gap}>
-      <div className="relative overflow-hidden bg-[#2A48F0] py-[clamp(80px,10vw,140px)] text-white">
-        <BrandMark className="pointer-events-none absolute top-1/2 right-[4%] h-[130%] w-auto -translate-y-1/2 text-white/[0.1]" />
-        <div className={`${wrap} relative`}>
-          <h2 className="max-w-[16ch] text-balance text-[clamp(38px,5.2vw,68px)] font-medium leading-[1] tracking-[-0.05em]">
-            Measure your first animation
+    <section className={`${wrap} ${gap}`}>
+      <div className="grid grid-cols-1 items-center gap-10 overflow-hidden rounded-[32px] bg-[#eef1fa] p-[clamp(24px,5vw,64px)] md:grid-cols-[1fr_0.9fr]">
+        <div className="min-w-0">
+          <h2 className="text-balance text-[clamp(36px,4.6vw,60px)] font-medium leading-[1.02] tracking-[-0.05em]">
+            Measure your first animation.
+            <span className="block text-[#1d33b8]/45">It takes about a minute.</span>
           </h2>
-          <UrlForm tone="blue" className="mt-10" />
+          <UrlForm className="mt-9" />
         </div>
+        {/* Frame 12 of the plate: the horse at rest, the stride measured. */}
+        <figure className="min-w-0">
+          <div
+            role="img"
+            aria-label="Frame 12 of Muybridge's plate: the horse standing still."
+            className="aspect-[1332/855] w-full rounded-[14px] bg-no-repeat shadow-[0_0_0_1px_rgb(29_51_184/0.12)]"
+            style={{ backgroundImage: "url(/landing/plate-wide.webp)", backgroundSize: "426.5% 329.4%", backgroundPosition: "98.38% 96.5%" }}
+          />
+          <figcaption className="mt-3 text-[13px] text-[#5d646a]">Frame 12 of the plate: the horse at rest.</figcaption>
+        </figure>
       </div>
     </section>
   );
