@@ -8,7 +8,7 @@ import { BrandMark } from "@/components/brand-mark";
 export type Step = { label: string; detail?: string; state: "done" | "now" | "next" };
 
 /** What's happening during a run. Steps come from real events, never a timer pretending to know. */
-export function RunStatus({ title, steps, note }: { title: string; steps: Step[]; note?: string }) {
+export function RunStatus({ title, steps, note, compact = false }: { title: string; steps: Step[]; note?: string; compact?: boolean }) {
   const [elapsed, setElapsed] = React.useState(0);
   React.useEffect(() => {
     const id = setInterval(() => setElapsed((e) => e + 1), 1000);
@@ -17,11 +17,11 @@ export function RunStatus({ title, steps, note }: { title: string; steps: Step[]
   const clock = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
 
   return (
-    <div className="flex h-full flex-col items-center justify-center px-6 py-12">
-      <div className="w-full max-w-[420px]">
-        <BrandMark playing className="size-12 text-primary" />
+    <div className={cn("flex flex-col items-center px-6", compact ? "pt-10 pb-8" : "h-full justify-center py-12")}>
+      <div className={cn("w-full", compact ? "max-w-[880px]" : "max-w-[420px]")}>
+        <BrandMark playing className={compact ? "size-8 text-primary" : "size-12 text-primary"} />
         <h2 className="mt-6 truncate text-[22px] font-medium leading-[1.15] tracking-[-0.025em]">{title}</h2>
-        <ol className="mt-6 space-y-3" aria-live="polite">
+        <ol className={cn("mt-6 space-y-3", compact && "max-w-[560px]")} aria-live="polite">
           {steps.map((s) => (
             <li key={s.label} className="flex items-start gap-3 text-[14px] leading-[1.45]">
               <span
@@ -45,7 +45,7 @@ export function RunStatus({ title, steps, note }: { title: string; steps: Step[]
             </li>
           ))}
         </ol>
-        {note && <p className="mt-8 text-[13px] leading-[1.5] text-muted-foreground">{note}</p>}
+        {note && <p className={cn(compact ? "mt-5" : "mt-8", "text-[13px] leading-[1.5] text-muted-foreground")}>{note}</p>}
       </div>
     </div>
   );

@@ -6,6 +6,7 @@ export const RELEASES: Release[] = [
     date: "2026-12-18",
     title: "Measure without an account",
     items: [
+      { text: "Measuring a page shows its exact timings as soon as filming ends, with a copy button, while the blueprint is still being written.", pr: 56 },
       { text: "Running the same clip with the same settings again returns your earlier analysis instantly, and spends no credits.", pr: 55 },
       { text: "The hosted MCP analyzes a video on your machine: upload_clip gives a one-line upload, analyze_clip takes its key.", pr: 54 },
       { text: "Filming a live page from motionlens.dev works again: the server's browser films every frame instead of one.", pr: 53 },
