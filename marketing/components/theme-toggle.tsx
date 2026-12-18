@@ -34,10 +34,10 @@ export function ThemeToggle() {
             className="press cursor-pointer rounded-full h-8 w-8"
         >
             <Sun
-                className={`${iconBase} scale-100 opacity-100 blur-0 dark:scale-25 dark:opacity-0 dark:blur-[4px]`}
+                className={`${iconBase} scale-100 opacity-100 blur-none dark:scale-25 dark:opacity-0 dark:blur-[4px]`}
             />
             <Moon
-                className={`${iconBase} absolute scale-25 opacity-0 blur-[4px] dark:scale-100 dark:opacity-100 dark:blur-0`}
+                className={`${iconBase} absolute scale-25 opacity-0 blur-[4px] dark:scale-100 dark:opacity-100 dark:blur-none`}
             />
         </Button>
     );

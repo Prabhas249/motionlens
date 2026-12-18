@@ -70,7 +70,7 @@ export function DocsTable({ head, rows }: { head: string[]; rows: React.ReactNod
         <thead>
           <tr className="border-b border-[#ecebe6] bg-[#fafaf8] text-[13px] text-[#5d646a]">
             {head.map((h) => (
-              <th key={h} scope="col" className="px-4 py-2.5 font-normal">
+              <th key={h} scope="col" className="px-4 py-2.5 font-normal max-sm:px-3">
                 {h}
               </th>
             ))}
@@ -80,7 +80,7 @@ export function DocsTable({ head, rows }: { head: string[]; rows: React.ReactNod
           {rows.map((r, i) => (
             <tr key={i} className="border-b border-[#f1f0eb] align-top last:border-b-0">
               {r.map((c, j) => (
-                <td key={j} className="px-4 py-3">
+                <td key={j} className="px-4 py-3 max-sm:px-3 max-sm:[&_code]:text-[12px]">
                   {c}
                 </td>
               ))}

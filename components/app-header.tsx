@@ -1,6 +1,5 @@
 import { cn } from "@/lib/utils";
 import { Separator } from "@/components/ui/separator";
-import { DecorIcon } from "@/components/decor-icon";
 import { HeaderBreadcrumb } from "@/components/header-breadcrumb";
 import { CustomSidebarTrigger } from "@/components/custom-sidebar-trigger";
 import { NavUser } from "@/components/nav-user";
@@ -15,7 +14,6 @@ export function AppHeader() {
 				"bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/50"
 			)}
 		>
-			<DecorIcon className="hidden md:block" position="bottom-left" />
 			<div className="flex items-center gap-3">
 				<CustomSidebarTrigger />
 				<Separator

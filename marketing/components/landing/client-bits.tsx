@@ -22,8 +22,8 @@ export function CopyCommand({ command, label }: { command: string; label: string
           className="inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-white/80 transition-[background-color,transform] duration-150 ease-out hover:bg-white/10 active:scale-[0.96]"
         >
           <span className="relative grid size-4 place-items-center" aria-hidden>
-            <Copy className={cn(icon, done ? "scale-25 opacity-0 blur-[4px]" : "scale-100 opacity-100 blur-0")} />
-            <Check className={cn(icon, done ? "scale-100 opacity-100 blur-0" : "scale-25 opacity-0 blur-[4px]")} />
+            <Copy className={cn(icon, done ? "scale-25 opacity-0 blur-[4px]" : "scale-100 opacity-100 blur-none")} />
+            <Check className={cn(icon, done ? "scale-100 opacity-100 blur-none" : "scale-25 opacity-0 blur-[4px]")} />
           </span>
           <span aria-live="polite">{done ? "Copied" : "Copy"}</span>
         </button>
