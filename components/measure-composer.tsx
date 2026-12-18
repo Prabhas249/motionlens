@@ -5,7 +5,6 @@ import { AlertCircle, ArrowRight, FileVideo, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { BrandMark } from "@/components/brand-mark";
-import { GUEST_OFF } from "@/lib/guest";
 import type { Mode } from "@/components/blueprint-view";
 
 export type Interaction = "load" | "scroll" | "hover" | "click";
@@ -337,17 +336,17 @@ export function MeasureComposer({
         {shown && (
           <p role="alert" className="mt-4 flex items-start gap-2 text-[13px] leading-[1.5] text-red-400">
             <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-            {shown === GUEST_OFF ? (
-              <span>
-                Runs without an account are switched off for now.{" "}
-                <Link href="/login" className="font-medium text-foreground underline underline-offset-4">
-                  Sign in with Google
-                </Link>{" "}
-                to measure. It&apos;s free and takes a few seconds.
-              </span>
-            ) : (
-              shown
-            )}
+            <span>
+              {shown}
+              {/sign in/i.test(shown) && (
+                <>
+                  {" "}
+                  <Link href="/login" className="font-medium text-foreground underline underline-offset-4">
+                    Sign in
+                  </Link>
+                </>
+              )}
+            </span>
           </p>
         )}
 

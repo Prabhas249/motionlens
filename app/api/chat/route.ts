@@ -2,6 +2,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { streamText, convertToModelMessages, type UIMessage } from "ai";
 import { MAIN_MODELS } from "@/lib/engine/models";
 import { allow } from "@/lib/rate-limit";
+import { browserGuest, guestExtraAllowed } from "@/lib/browser-guest";
 import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -18,8 +19,12 @@ export async function POST(req: Request) {
   // Signed-in users only — otherwise this is an open proxy to our model key.
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return Response.json({ error: "Not signed in" }, { status: 401 });
-  if (!allow(`chat:${user.id}`, 60, 60 * 60_000)) {
+  const uid = user?.id ?? (await browserGuest());
+  if (!uid) return Response.json({ error: "Not signed in" }, { status: 401 });
+  if (!user && !guestExtraAllowed(req, "chat")) {
+    return Response.json({ error: "Too many messages. Try again in an hour." }, { status: 429 });
+  }
+  if (!allow(`chat:${uid}`, 60, 60 * 60_000)) {
     return Response.json({ error: "Too many messages. Try again in an hour." }, { status: 429 });
   }
 

@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { adminClient, userIdFromApiKey } from "@/lib/api-key";
-import { analyze, getDuration, keysFromEnv, type Frame, type Mode } from "@/lib/engine";
+import { browserGuest } from "@/lib/browser-guest";
+import {
+  analyze,
+  getDuration,
+  keysFromEnv,
+  type Frame,
+  type Mode,
+} from "@/lib/engine";
 import { classify } from "@/lib/engine/models";
 import { parseMeasured } from "@/lib/engine/measured";
 import { FFMPEG } from "@/lib/ffmpeg";
@@ -27,7 +34,10 @@ export async function POST(req: Request) {
   let rawKey: string | null = null; // raw R2 upload to clean up on any exit path
   let analysisId: string | null = null; // set once the analysis row is saved
   // Credit bookkeeping — so we can refund the run if the engine errors after charging.
-  let supa: Awaited<ReturnType<typeof createClient>> | ReturnType<typeof adminClient> | null = null;
+  let supa:
+    | Awaited<ReturnType<typeof createClient>>
+    | ReturnType<typeof adminClient>
+    | null = null;
   let charged = false;
   let creditCost = 2; // credits this run spends (Annotated 2 / Precision 3) — for refund on error
   // Set once the credit is consumed; picks the right RPC for the auth method.
@@ -35,7 +45,13 @@ export async function POST(req: Request) {
   try {
     const keys = keysFromEnv();
     if (!Object.values(keys).some(Boolean)) {
-      return Response.json({ error: "MotionLens engine isn't configured — add your API key to .env.local and restart." }, { status: 500 });
+      return Response.json(
+        {
+          error:
+            "MotionLens engine isn't configured — add your API key to .env.local and restart.",
+        },
+        { status: 500 },
+      );
     }
 
     const form = await req.formData();
@@ -59,17 +75,29 @@ export async function POST(req: Request) {
     // client whose writes work for that method (service role for key auth,
     // since RLS policies key off auth.uid()).
     supa = await createClient();
-    const { data: { user } } = await supa.auth.getUser();
+    const {
+      data: { user },
+    } = await supa.auth.getUser();
     let uid = user?.id ?? null;
     const viaKey = !uid;
     if (!uid) {
       uid = await userIdFromApiKey(req);
       if (uid) supa = adminClient();
     }
+    // No account and no key: a browser guest. Free, capped per address per day,
+    // and the result is kept in the visitor's browser instead of our database.
+    let browser = false;
     if (!uid) {
-      return Response.json({ error: "Please sign in to run an analysis." }, { status: 401 });
+      uid = await browserGuest();
+      browser = !!uid;
     }
-    if (!guestAllowed(req, "run", !!user?.is_anonymous)) {
+    if (!uid) {
+      return Response.json(
+        { error: "Please sign in to run an analysis." },
+        { status: 401 },
+      );
+    }
+    if (!guestAllowed(req, "run", browser || !!user?.is_anonymous)) {
       return Response.json({ error: GUEST_LIMIT }, { status: 429 });
     }
     const sb = supa;
@@ -81,27 +109,43 @@ export async function POST(req: Request) {
       return Response.json({ error: "Invalid clip." }, { status: 403 });
     }
     rawKey = clipKey;
-    // New users start with 5 credits (see the profiles migration). The RPC
-    // atomically deducts `creditCost` and returns what's left, or NULL if short.
-    const { data: remaining, error: creditErr } = viaKey
-      ? await sb.rpc("consume_credit_by_user", { p_user: uid, p_amount: creditCost })
-      : await sb.rpc("consume_credit", { p_amount: creditCost });
-    if (creditErr) {
-      return Response.json({ error: "Couldn't check your credits — please try again." }, { status: 500 });
+    if (!browser) {
+      // New users start with 5 credits (see the profiles migration). The RPC
+      // atomically deducts `creditCost` and returns what's left, or NULL if short.
+      const { data: remaining, error: creditErr } = viaKey
+        ? await sb.rpc("consume_credit_by_user", {
+            p_user: uid,
+            p_amount: creditCost,
+          })
+        : await sb.rpc("consume_credit", { p_amount: creditCost });
+      if (creditErr) {
+        return Response.json(
+          { error: "Couldn't check your credits — please try again." },
+          { status: 500 },
+        );
+      }
+      if (remaining === null || remaining === undefined) {
+        return Response.json(
+          {
+            error: `Not enough credits — a ${mode} analysis costs ${creditCost}. Upgrade for more.`,
+          },
+          { status: 402 },
+        );
+      }
+      charged = true;
+      refund = async () => {
+        try {
+          if (viaKey)
+            await sb.rpc("refund_credit_by_user", {
+              p_user: uid,
+              p_amount: creditCost,
+            });
+          else await sb.rpc("refund_credit", { p_amount: creditCost });
+        } catch {
+          /* best effort */
+        }
+      };
     }
-    if (remaining === null || remaining === undefined) {
-      return Response.json(
-        { error: `Not enough credits — a ${mode} analysis costs ${creditCost}. Upgrade for more.` },
-        { status: 402 },
-      );
-    }
-    charged = true;
-    refund = async () => {
-      try {
-        if (viaKey) await sb.rpc("refund_credit_by_user", { p_user: uid, p_amount: creditCost });
-        else await sb.rpc("refund_credit", { p_amount: creditCost });
-      } catch { /* best effort */ }
-    };
     const context = form.get("context");
     const focus = typeof context === "string" ? context.trim() : "";
 
@@ -109,7 +153,10 @@ export async function POST(req: Request) {
     const shot = form.get("screenshot");
     const screenshot =
       shot instanceof File && shot.size > 0 && shot.size <= MAX_SCREENSHOT_BYTES
-        ? { mimeType: shot.type || "image/png", data: Buffer.from(await shot.arrayBuffer()) }
+        ? {
+            mimeType: shot.type || "image/png",
+            data: Buffer.from(await shot.arrayBuffer()),
+          }
         : undefined;
     // Animations read from the live page (URL analyses only).
     const measured = parseMeasured(form.get("measured"));
@@ -118,9 +165,14 @@ export async function POST(req: Request) {
     const bytes = await r2GetBytes(clipKey);
     if (!bytes) {
       if (charged) await refund();
-      return Response.json({ error: "Couldn't read the uploaded clip — please try again." }, { status: 400 });
+      return Response.json(
+        { error: "Couldn't read the uploaded clip — please try again." },
+        { status: 400 },
+      );
     }
-    const ext = (clipKey.match(/\.(mp4|mov|webm|m4v)$/i)?.[1] || "mp4").toLowerCase();
+    const ext = (
+      clipKey.match(/\.(mp4|mov|webm|m4v)$/i)?.[1] || "mp4"
+    ).toLowerCase();
     dir = await mkdtemp(join(tmpdir(), "ml-"));
     const clipPath = join(dir, `clip.${ext}`);
     await writeFile(clipPath, bytes);
@@ -133,33 +185,44 @@ export async function POST(req: Request) {
     if (durS > capS + 1.5) {
       if (charged) await refund();
       return Response.json(
-        { error: `${mode === "precision" ? "Precision" : "Standard"} mode caps clips at ${capS}s — this one is ${Math.round(durS)}s. Trim it${mode === "precision" ? " or use Standard" : ""} and try again.` },
+        {
+          error: `${mode === "precision" ? "Precision" : "Standard"} mode caps clips at ${capS}s — this one is ${Math.round(durS)}s. Trim it${mode === "precision" ? " or use Standard" : ""} and try again.`,
+        },
         { status: 400 },
       );
     }
 
-    const result = await analyze({ keys, videoPath: clipPath, mode, focus, screenshot, measured });
+    const result = await analyze({
+      keys,
+      videoPath: clipPath,
+      mode,
+      focus,
+      screenshot,
+      measured,
+    });
     const { blueprint } = result;
     const workDir = dir;
     dir = null; // the stream below owns cleanup from here
 
     // Save to history (best effort). Keep the id so we can attach the compressed
     // clip after streaming (see the stream's finally below).
-    try {
-      const title =
-        typeof blueprint?.summary === "string" && blueprint.summary.trim()
-          ? blueprint.summary.trim().slice(0, 90)
-          : "Untitled analysis";
-      const { data: row, error } = await supa
-        .from("analyses")
-        .insert({ user_id: uid, title, mode, blueprint })
-        .select("id")
-        .single();
-      if (error) console.error("[persist] analysis insert failed:", error.message);
-      analysisId = (row?.id as string) ?? null;
-    } catch {
-      /* ignore history write failures */
-    }
+    if (!browser)
+      try {
+        const title =
+          typeof blueprint?.summary === "string" && blueprint.summary.trim()
+            ? blueprint.summary.trim().slice(0, 90)
+            : "Untitled analysis";
+        const { data: row, error } = await supa
+          .from("analyses")
+          .insert({ user_id: uid, title, mode, blueprint })
+          .select("id")
+          .single();
+        if (error)
+          console.error("[persist] analysis insert failed:", error.message);
+        analysisId = (row?.id as string) ?? null;
+      } catch {
+        /* ignore history write failures */
+      }
 
     // Stream NDJSON: blueprint line first (renders immediately), then the frames line.
     const enc = new TextEncoder();
@@ -170,7 +233,9 @@ export async function POST(req: Request) {
         const send = (msg: object) => {
           try {
             controller.enqueue(enc.encode(JSON.stringify(msg) + "\n"));
-          } catch { /* client gone */ }
+          } catch {
+            /* client gone */
+          }
         };
         try {
           send({ type: "blueprint", blueprint, mode, analysisId });
@@ -178,7 +243,9 @@ export async function POST(req: Request) {
           send({ type: "frames", frames });
         } finally {
           const u = result.usage;
-          console.log(`[engine] ${mode} calls=${u.calls} retries=${u.retries} in=${u.inTokens} out=${u.outTokens} usd=${u.usd.toFixed(4)} models=${JSON.stringify(u.models)}`);
+          console.log(
+            `[engine] ${mode} calls=${u.calls} retries=${u.retries} in=${u.inTokens} out=${u.outTokens} usd=${u.usd.toFixed(4)} models=${JSON.stringify(u.models)}`,
+          );
           // Persist the clip + storyboard to R2 so History can replay them. Done
           // BEFORE closing so the function stays alive (Vercel can freeze once the
           // response is sent). analyses has no UPDATE RLS policy → service role.
@@ -188,56 +255,102 @@ export async function POST(req: Request) {
             if (frames.length) {
               try {
                 const framesKey = `${uid}/frames/${analysisId}.json`;
-                if (await r2Put(framesKey, Buffer.from(JSON.stringify(frames)), "application/json")) {
+                if (
+                  await r2Put(
+                    framesKey,
+                    Buffer.from(JSON.stringify(frames)),
+                    "application/json",
+                  )
+                ) {
                   media.frames_key = framesKey;
                 } else {
-                  console.error(`[persist] frames r2Put not-ok for ${analysisId}`);
+                  console.error(
+                    `[persist] frames r2Put not-ok for ${analysisId}`,
+                  );
                 }
               } catch (e) {
                 // keep the analysis even if the storyboard copy fails
-                console.error(`[persist] frames upload failed for ${analysisId}:`, e);
+                console.error(
+                  `[persist] frames upload failed for ${analysisId}:`,
+                  e,
+                );
               }
             } else {
-              console.error(`[persist] no frames to save for ${analysisId} (storyboard empty)`);
+              console.error(
+                `[persist] no frames to save for ${analysisId} (storyboard empty)`,
+              );
             }
             // Compressed 720p clip → R2 for replay.
             {
               const outPath = join(workDir, "keep.mp4");
               try {
                 await pexecFile(FFMPEG, [
-                  "-y", "-i", clipPath,
-                  "-vf", "scale=-2:'min(720,ih)'",
-                  "-c:v", "libx264", "-crf", "30", "-preset", "veryfast",
-                  "-movflags", "+faststart", "-an", outPath,
+                  "-y",
+                  "-i",
+                  clipPath,
+                  "-vf",
+                  "scale=-2:'min(720,ih)'",
+                  "-c:v",
+                  "libx264",
+                  "-crf",
+                  "30",
+                  "-preset",
+                  "veryfast",
+                  "-movflags",
+                  "+faststart",
+                  "-an",
+                  outPath,
                 ]);
                 const small = await readFile(outPath);
                 const clipKeyFinal = `${uid}/clips/${analysisId}.mp4`;
                 if (await r2Put(clipKeyFinal, small, "video/mp4")) {
                   media.clip_key = clipKeyFinal;
                 } else {
-                  console.error(`[persist] clip r2Put not-ok for ${analysisId}`);
+                  console.error(
+                    `[persist] clip r2Put not-ok for ${analysisId}`,
+                  );
                 }
               } catch (e) {
                 // keep the analysis even if the clip copy fails
-                console.error(`[persist] clip compress/upload failed for ${analysisId}:`, e);
+                console.error(
+                  `[persist] clip compress/upload failed for ${analysisId}:`,
+                  e,
+                );
               }
             }
             if (Object.keys(media).length) {
               try {
-                const { error } = await adminClient().from("analyses").update(media).eq("id", analysisId);
-                if (error) console.error(`[persist] media update failed for ${analysisId}:`, error.message);
+                const { error } = await adminClient()
+                  .from("analyses")
+                  .update(media)
+                  .eq("id", analysisId);
+                if (error)
+                  console.error(
+                    `[persist] media update failed for ${analysisId}:`,
+                    error.message,
+                  );
               } catch (e) {
-                console.error(`[persist] media update threw for ${analysisId}:`, e);
+                console.error(
+                  `[persist] media update threw for ${analysisId}:`,
+                  e,
+                );
               }
             }
           }
-          try { controller.close(); } catch { /* client gone */ }
+          try {
+            controller.close();
+          } catch {
+            /* client gone */
+          }
           await rm(workDir, { recursive: true, force: true }).catch(() => {});
         }
       },
     });
     return new Response(stream, {
-      headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" },
+      headers: {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "no-store",
+      },
     });
   } catch (err) {
     // The run failed after we charged a credit — give it back (best effort).
@@ -245,14 +358,22 @@ export async function POST(req: Request) {
     console.error("[engine] run failed:", err);
     if (classify(err) !== "fatal") {
       return Response.json(
-        { error: `The MotionLens engine is busy right now.${charged ? " Your credits were refunded." : ""} Please try again in a few minutes.` },
+        {
+          error: `The MotionLens engine is busy right now.${charged ? " Your credits were refunded." : ""} Please try again in a few minutes.`,
+        },
         { status: 503 },
       );
     }
     const raw = err instanceof Error ? err.message : "Unknown error";
     // Never leak the underlying provider in user-facing errors — the engine is "MotionLens".
-    const clean = raw.replace(/generativelanguage|google generative ai|googleapis?|google[- ]?genai|gemini|google|anthropic|claude|openai|openrouter/gi, "the engine");
-    return Response.json({ error: `MotionLens engine error: ${clean}` }, { status: 500 });
+    const clean = raw.replace(
+      /generativelanguage|google generative ai|googleapis?|google[- ]?genai|gemini|google|anthropic|claude|openai|openrouter/gi,
+      "the engine",
+    );
+    return Response.json(
+      { error: `MotionLens engine error: ${clean}` },
+      { status: 500 },
+    );
   } finally {
     if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {});
     // Remove the RAW R2 upload on every exit path (we keep only the compressed copy).

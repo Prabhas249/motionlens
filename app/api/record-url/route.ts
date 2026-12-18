@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getProfile } from "@/lib/profile";
 import { userIdFromApiKey } from "@/lib/api-key";
+import { browserGuest, isBrowserGuest } from "@/lib/browser-guest";
 import { r2Put } from "@/lib/r2";
 import { allow, guestAllowed, GUEST_LIMIT } from "@/lib/rate-limit";
 import { recordUrl } from "@/lib/record-url";
@@ -25,8 +26,9 @@ const MAX_SHOT = 2 * 1024 * 1024; // the final frame rides back as a data URL; k
 
 export async function POST(req: Request) {
   const profile = await getProfile();
-  const uid = profile?.userId ?? (await userIdFromApiKey(req));
+  const uid = profile?.userId ?? (await userIdFromApiKey(req)) ?? (await browserGuest(true));
   if (!uid) return Response.json({ error: "Please sign in to measure a page." }, { status: 401 });
+  const guest = !!profile?.guest || isBrowserGuest(uid);
 
   let body: z.infer<typeof Body>;
   try {
@@ -37,7 +39,7 @@ export async function POST(req: Request) {
   if ((body.interaction === "hover" || body.interaction === "click") && !body.selector) {
     return Response.json({ error: `Say which element to ${body.interaction}, as a CSS selector.` }, { status: 400 });
   }
-  if (!guestAllowed(req, "film", !!profile?.guest)) {
+  if (!guestAllowed(req, "film", guest)) {
     return Response.json({ error: GUEST_LIMIT }, { status: 429 });
   }
   if (!allow(`record:${uid}`, 20, 60 * 60_000)) {
