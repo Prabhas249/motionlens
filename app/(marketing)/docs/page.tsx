@@ -157,7 +157,8 @@ export default function DocsPage() {
           head={["Tool", "What it does"]}
           rows={[
             [<code key="u">analyze_url</code>, "Films a page and reads its real timings. Takes url, interaction, selector, viewport, seconds, mode, context."],
-            [<code key="c">analyze_clip</code>, "Analyzes a video from a direct file URL, up to 80 MB."],
+            [<code key="c">analyze_clip</code>, "Analyzes a video from a direct file URL, or a file you uploaded with upload_clip. Up to 80 MB."],
+            [<code key="p">upload_clip</code>, "Gives a one-time upload command for a video on your machine. Free."],
             [<code key="g">get_analysis</code>, "Opens a saved analysis by id."],
             [<code key="l">list_analyses</code>, "Lists your recent analyses."],
           ]}
