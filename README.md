@@ -25,19 +25,29 @@ clip.mp4 / URL  ──▶  MotionLens  ──▶  storyboard · timings · easin
 
 > We don't generate animations. We generate **understanding**.
 
-### Quick start (60 seconds)
+### Quick start (no key, no account)
 
-1. Get an API key: sign in at [motionlens.dev](https://motionlens.dev) → **MCP** in the sidebar.
-2. Add it to your agent:
+```bash
+# Claude Code. For Cursor and Claude Desktop, see "Use it from your agent" below.
+claude mcp add motionlens -- npx -y motionlens-mcp
+```
 
-   ```bash
-   # Claude Code — local clips and URLs (stdio, via npm)
-   claude mcp add motionlens --env MOTIONLENS_API_KEY=YOUR_API_KEY -- npx -y motionlens-mcp
-   ```
+Then ask your agent:
 
-3. Ask: *"Analyze ./hero.mp4 with MotionLens and rebuild it in Framer Motion."*
+- *"Measure the animations on https://linear.app with MotionLens."*
+  `measure_url` reads every duration, delay, easing and stagger from the running
+  page. On linear.app that's 32 animations in about 18 seconds.
+- *"Rebuild that hero on localhost:3000, then compare it with linear.app."*
+  `compare_urls` lists every difference, so the agent can fix them and compare again.
 
-No key yet? Browse [finished blueprints in the gallery](https://motionlens.dev/animations) — no account needed.
+Both run on your machine with your own Chrome. Nothing is sent anywhere.
+
+For the full blueprint (beat order, canvas and WebGL motion, storyboard, code),
+add a model key: `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or
+`OPENROUTER_API_KEY`. Or use `MOTIONLENS_API_KEY` from
+[motionlens.dev](https://motionlens.dev) → **MCP** for the hosted engine.
+
+Or skip the install and paste a page into [motionlens.dev](https://motionlens.dev). No account needed.
 
 If MotionLens saves you time, a ⭐ helps other developers find it.
 
@@ -94,12 +104,16 @@ Two modes: **Standard** (the full annotated read, ~2 credits) and **Precision**
 
 ## Use it from your agent (MCP)
 
-MotionLens runs a hosted MCP endpoint — nothing to install.
+Two ways in. The npm package runs on your machine; `measure_url` and
+`compare_urls` need no key at all. The hosted endpoint needs nothing installed:
 
 ```bash
 claude mcp add --transport http motionlens https://motionlens.dev/api/mcp \
   --header "Authorization: Bearer YOUR_API_KEY"
 ```
+
+For a video on your disk, the hosted endpoint's `upload_clip` returns a one-line
+upload command, and `analyze_clip` takes the key it gives you.
 
 Then, in plain language:
 
@@ -112,11 +126,11 @@ Cursor and other MCP clients take the same URL and header in `mcp.json`. API
 keys are created from **MCP** in the app sidebar; there is also a REST surface
 at [`/api/analyze`](https://motionlens.dev/api-reference).
 
-If your editor only speaks stdio, or the clip is a local file rather than a URL,
-the same engine ships as an npm package:
+The npm package, with a model key of your own (or `MOTIONLENS_API_KEY` for the
+hosted engine and your credits):
 
 ```bash
-claude mcp add motionlens --env MOTIONLENS_API_KEY=YOUR_API_KEY -- npx -y motionlens-mcp
+claude mcp add motionlens --env GEMINI_API_KEY=YOUR_KEY -- npx -y motionlens-mcp
 ```
 
 Cursor (`~/.cursor/mcp.json`) and Claude Desktop (`claude_desktop_config.json`):
@@ -127,7 +141,7 @@ Cursor (`~/.cursor/mcp.json`) and Claude Desktop (`claude_desktop_config.json`):
     "motionlens": {
       "command": "npx",
       "args": ["-y", "motionlens-mcp"],
-      "env": { "MOTIONLENS_API_KEY": "YOUR_API_KEY" }
+      "env": { "GEMINI_API_KEY": "YOUR_KEY" }
     }
   }
 }
