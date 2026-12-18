@@ -10,9 +10,11 @@ that one is the text.
 
 ## The asset to lead with
 
-`https://motionlens.dev/animations/linear-app-hero-animation` — a decoded hero with
-choreography, storyboard and code. It proves the product in one scroll, needs no
-signup, and is the link every post should use.
+`https://motionlens.dev`: paste linear.app and its 32 exact animation timings
+appear in about 18 seconds, with no account. It proves the product in one action
+and is the link every post should use. The gallery
+(`/animations/linear-app-hero-animation`) is the follow-up for people who want the
+full blueprint without running anything.
 
 Keep the list current: an analysis of something the audience already knows
 (Linear, Framer, Vercel, Raycast) outperforms anything abstract.
@@ -22,8 +24,8 @@ Keep the list current: an analysis of something the audience already knows
 | Channel | What to post | Notes |
 | --- | --- | --- |
 | **MCP directories** | Server card at `/api/mcp` | [Smithery](https://smithery.ai), [mcp.so](https://mcp.so), [PulseMCP](https://pulsemcp.com), [Glama](https://glama.ai/mcp/servers). These show install counts publicly — the only usage number a stranger can verify. |
-| **Show HN** | "Show HN: MotionLens – turn UI animations into specs AI agents can build from" | Link the gallery, not the signup. Reply to every comment within the hour. |
-| **X / Bluesky** | 30s screen recording of clip → blueprint → code | Native video, no link in the first post. Post the same clip as a reply. |
+| **Show HN** | "Show HN: MotionLens – read a site's exact animation timings for your coding agent" | Link the home page, not the signup. Reply to every comment within the hour. |
+| **X / Bluesky** | 20–30s screen recording: paste linear.app → timings table → Copy timings → agent | Native video, no link in the first post. |
 | **r/nextjs, r/reactjs, r/ClaudeAI** | "I built a tool that reads an animation and writes the Framer Motion code" | One sub per week, written as a builder not an advertiser. |
 | **Product Hunt** | Gallery-led launch, first comment explains the MCP angle | Schedule for 00:01 PT; have 5 people ready to comment, not upvote. |
 | **dev.to / Hashnode** | "Why AI agents can't read motion (and what to feed them instead)" | Technical, links the API reference, crosspost to the blog. |
@@ -34,9 +36,9 @@ Keep the list current: an analysis of something the audience already knows
 Structure that has held up for dev tools:
 
 1. One sentence of problem, in the user's words: *"You can't paste a video into Claude Code."*
-2. The artifact — a GIF or video of clip → blueprint, 15 seconds, captioned.
-3. What it costs you to try: *"5 credits, no card."*
-4. One honest limitation: *"It can't tell you the spring stiffness; it gives you the curve and the frame timing."*
+2. The artifact: a video of a page → its exact timings, at real speed.
+3. What it costs you to try: *"Free, no account."*
+4. One honest limitation: *"Canvas and WebGL are estimated from the film, not read."*
 5. The link.
 
 Avoid: "excited to announce", feature lists longer than three items, screenshots of
