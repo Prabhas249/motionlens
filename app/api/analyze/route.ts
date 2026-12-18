@@ -98,7 +98,7 @@ export async function POST(req: Request) {
         { status: 401 },
       );
     }
-    if (!guestAllowed(req, "run", browser || !!user?.is_anonymous)) {
+    if (!(await guestAllowed(req, "run", browser || !!user?.is_anonymous))) {
       return Response.json({ error: GUEST_LIMIT }, { status: 429 });
     }
     const sb = supa;

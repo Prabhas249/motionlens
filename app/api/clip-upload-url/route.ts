@@ -17,7 +17,7 @@ export async function POST(req: Request) {
   const profile = await getProfile();
   const userId = profile?.userId ?? (await userIdFromApiKey(req)) ?? (await browserGuest(true));
   if (!userId) return Response.json({ error: "Not signed in" }, { status: 401 });
-  if (!guestAllowed(req, "film", !!profile?.guest || isBrowserGuest(userId))) {
+  if (!(await guestAllowed(req, "film", !!profile?.guest || isBrowserGuest(userId)))) {
     return Response.json({ error: GUEST_LIMIT }, { status: 429 });
   }
 

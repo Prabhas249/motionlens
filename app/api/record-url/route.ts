@@ -49,7 +49,7 @@ export async function POST(req: Request) {
   if ((body.interaction === "hover" || body.interaction === "click") && !body.selector) {
     return Response.json({ error: `Say which element to ${body.interaction}, as a CSS selector.` }, { status: 400 });
   }
-  if (!guestAllowed(req, "film", guest)) {
+  if (!(await guestAllowed(req, "film", guest))) {
     return Response.json({ error: GUEST_LIMIT }, { status: 429 });
   }
   if (!allow(`record:${uid}`, 20, 60 * 60_000)) {
