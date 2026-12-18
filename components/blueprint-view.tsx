@@ -333,12 +333,10 @@ export function BlueprintView({
                           setLightbox({ src, caption: f.annotations?.[0]?.label || f.label })
                         }
                       />
-                      {f.t !== undefined && (
-                        <p className="mt-1.5 font-mono text-[11px] tabular-nums text-muted-foreground">
-                          {f.t.toFixed(2)}s
-                          {frames[i + 1]?.t !== undefined && ` · next in ${ms((frames[i + 1].t! - f.t) * 1000)}`}
-                        </p>
-                      )}
+                      <p className="mt-1.5 h-4 font-mono text-[11px] tabular-nums text-muted-foreground">
+                        {f.t !== undefined && `${f.t.toFixed(2)}s`}
+                        {f.t !== undefined && frames[i + 1]?.t !== undefined && ` · next in ${ms((frames[i + 1].t! - f.t) * 1000)}`}
+                      </p>
                     </div>
                   ) : (
                     <div key={i} className="min-w-[200px] max-w-[280px]">

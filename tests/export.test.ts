@@ -26,3 +26,15 @@ test("a straight-line bezier is called linear", () => {
   assert.equal(easingOf({ bezier: [0, 0, 1, 1] }), "linear");
   assert.equal(easingOf({ easing: "ease-out" }), "ease-out");
 });
+
+test("storyboard lines carry the frame time and the gap to the next frame", () => {
+  const frames = [
+    { img: "", label: "Card rises", t: 0.42 },
+    { img: "", label: "Card settles", t: 0.68 },
+    { img: "", label: "Undated" },
+  ];
+  const md = toMarkdown({ title: "x", timeline: [] } as never, frames);
+  assert.match(md, /1\. \*\*0\.42s\*\* \(next in 260ms\) Card rises/);
+  assert.match(md, /2\. \*\*0\.68s\*\* Card settles/);
+  assert.match(md, /3\. Undated/);
+});

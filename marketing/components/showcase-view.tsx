@@ -6,8 +6,9 @@ import { Check, Copy, ChevronDown } from "lucide-react";
 import { cn } from "@marketing/lib/utils";
 import { CodePreview } from "@/components/code-preview";
 import type { Showcase } from "@/lib/showcase";
+import { ms } from "@/lib/blueprint-export";
 
-type Frame = { img: string; label?: string; annotations?: { label?: string }[] };
+type Frame = { img: string; label?: string; t?: number; annotations?: { label?: string }[] };
 
 const TABS = ["Overview", "Motion", "Storyboard", "Code"] as const;
 type Tab = (typeof TABS)[number];
@@ -192,7 +193,11 @@ export function ShowcaseView({ showcase }: { showcase: Showcase }) {
                   loading="lazy"
                   className="w-full rounded-lg border border-border"
                 />
-                <figcaption className="mt-1.5 text-xs text-muted-foreground">
+                <p className="mt-1.5 h-4 font-mono text-[11px] tabular-nums text-muted-foreground">
+                  {f.t !== undefined && f.t.toFixed(2) + "s"}
+                  {f.t !== undefined && frames[i + 1]?.t !== undefined && ` · next in ${ms((frames[i + 1].t! - f.t) * 1000)}`}
+                </p>
+                <figcaption className="mt-0.5 text-xs text-muted-foreground">
                   {f.label || f.annotations?.[0]?.label || `Moment ${i + 1}`}
                 </figcaption>
               </figure>
