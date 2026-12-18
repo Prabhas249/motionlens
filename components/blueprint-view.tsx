@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { WaveSpinner } from "@/components/ui/wave-spinner";
 import AnnotatedFrame from "@/app/AnnotatedFrame";
+import { CodePreview } from "@/components/code-preview";
 import { MotionTimeline } from "@/components/motion-timeline";
 import {
   DropdownMenu,
@@ -74,6 +75,7 @@ export function BlueprintView({
   const [framework, setFramework] = React.useState("Framer Motion");
   const [code, setCode] = React.useState("");
   const [genning, setGenning] = React.useState(false);
+  const [codeError, setCodeError] = React.useState("");
   const [codeCopied, setCodeCopied] = React.useState(false);
   const [elapsed, setElapsed] = React.useState(0);
   // Code already generated for this analysis (framework → code). Seeded from the
@@ -105,20 +107,26 @@ export function BlueprintView({
   const bp = blueprint;
   const conf = bp?.confidence ? CONF[bp.confidence.toLowerCase()] ?? CONF.medium : null;
 
-  async function genCode(fw?: string) {
+  async function genCode(fw?: string, again = false) {
     if (!bp) return;
     const seq = ++genSeqRef.current;
     const live = () => genSeqRef.current === seq; // am I still the latest request?
     const useFw = fw ?? framework;
     // Already have this framework's code? Show it instantly — no regeneration.
     const cached = codeCacheRef.current[useFw];
-    if (cached) {
+    setCodeError("");
+    if (cached && !again) {
       setGenning(false);
       setCode(cached);
       return;
     }
     setGenning(true);
     setCode("");
+    // A failed "Regenerate" leaves the version you already had.
+    const fail = (message?: string) => {
+      setCode(cached ?? "");
+      setCodeError(message ?? "The code couldn't be generated. Please try again.");
+    };
     const strip = (s: string) => s.replace(/^```[a-z]*\n?/i, "").replace(/\n?```\s*$/i, "");
     try {
       const res = await fetch("/api/generate-code", {
@@ -132,7 +140,7 @@ export function BlueprintView({
       }
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => null);
-        if (live()) setCode(body?.error ?? "Failed to generate code.");
+        if (live()) fail(body?.error);
         return;
       }
       // Stream the code in live so it appears as it's written.
@@ -150,20 +158,19 @@ export function BlueprintView({
         setCode(strip(acc));
       }
       const final = strip(acc).trim();
+      if (!final) return fail();
       setCode(final);
       // Cache locally + persist onto the analysis so reopening never regenerates.
-      if (final && final !== "Failed to generate code.") {
-        codeCacheRef.current[useFw] = final;
-        if (analysisId) {
-          fetch("/api/save-code", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: analysisId, framework: useFw, code: final }),
-          }).catch(() => {});
-        }
+      codeCacheRef.current[useFw] = final;
+      if (analysisId) {
+        fetch("/api/save-code", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: analysisId, framework: useFw, code: final }),
+        }).catch(() => {});
       }
     } catch {
-      if (live()) setCode("Failed to generate code.");
+      if (live()) fail();
     } finally {
       if (live()) setGenning(false);
     }
@@ -181,6 +188,7 @@ export function BlueprintView({
       genSeqRef.current++; // invalidate any in-flight generation
       codeCacheRef.current = {};
       setCode("");
+      setCodeError("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blueprint]);
@@ -486,7 +494,7 @@ export function BlueprintView({
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => genCode()}
+                  onClick={() => genCode(undefined, true)}
                   disabled={genning}
                   className="ml-auto h-7 gap-1.5 text-xs"
                 >
@@ -503,6 +511,8 @@ export function BlueprintView({
                   <Loader2 className="size-3.5 animate-spin" /> Generating + refining {framework} code…
                 </div>
               )}
+              {codeError && <p className="text-xs text-red-400" role="alert">{codeError}</p>}
+              {code && !genning && <CodePreview code={code} poster={frames[0]?.img} />}
               {code && (
                 <div className="relative rounded-lg border bg-card p-3">
                   <pre className="overflow-x-auto whitespace-pre text-xs leading-relaxed text-foreground/90">

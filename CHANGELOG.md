@@ -6,7 +6,8 @@ Notable changes to MotionLens. Dates are the date a change landed on `main`.
 
 ### Added
 
-- `motionlens-mcp@1.1.0` (not on npm yet): runs on your machine with your own model key and no account. New `measure_url` reads exact animation values with no key at all, `localhost` included.
+- Live preview: generated code plays in a sandboxed frame, in the dashboard and the public gallery, with a Replay button.
+- `motionlens-mcp@1.1.0`: runs on your machine with your own model key and no account. New `measure_url` reads exact animation values with no key at all, `localhost` included.
 - URL analyses read real durations, easings, delays and staggers from the running page, and can film scroll, hover, click and a mobile viewport (#15).
 - Engine v2: newer models, fallbacks, and optional Claude, OpenAI and OpenRouter support (#14).
 - Every motion has a start time, duration and bezier (#14), shown as a timeline in the dashboard.
@@ -16,6 +17,8 @@ Notable changes to MotionLens. Dates are the date a change landed on `main`.
 
 ### Fixed
 
+- "Regenerate" now writes new code instead of showing the saved copy again, and keeps the old version if it fails.
+- Code generation errors are shown as errors, not inside the code box.
 - Pages where everything fades in from invisible were filmed too late and lost their entrance.
 - Storyboard corrections were never saved in production (#13).
 - Account deletion now removes every stored file of that user (#13).

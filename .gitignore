@@ -20,3 +20,6 @@ motionlens-output/
 skills-lock.json
 *.bak
 bench/clips/
+
+# built by scripts/build-preview.mjs
+/public/preview/
