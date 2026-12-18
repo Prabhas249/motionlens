@@ -1,13 +1,13 @@
 import type React from "react";
-import { CURVE, STROKE, markParts } from "@/lib/brand";
+import { BALL, BRAND, STROKE, TILE, bounceKeyframes, markParts } from "@/lib/brand";
 
 const P = markParts();
-const EASE = `cubic-bezier(${CURVE.join(",")})`;
+const K = bounceKeyframes();
 
 /**
- * The MotionLens mark: the easing curve MotionLens measured on linear.app,
- * between its two handles. `playing` draws the curve with that same easing,
- * then lands the end dot, every 1.8s. It is the loading state. It never spins.
+ * The MotionLens mark: a bouncing ball whose path is a lowercase m (see lib/brand.ts).
+ * `playing` is the loading state: the ball drops, draws the m as it bounces with real
+ * gravity, lands as the full stop, every 1.8s. It never spins.
  * `tile` puts it white on a Lens-blue rounded square (the app icon).
  */
 export function BrandMark({
@@ -20,21 +20,20 @@ export function BrandMark({
     <svg viewBox="0 0 64 64" aria-hidden className={className} data-playing={playing || undefined} {...props}>
       {playing && (
         <style>{`
-          [data-playing] .ml-c { stroke-dasharray: 1; animation: ml-draw 1.8s ${EASE} infinite both; }
-          [data-playing] .ml-e { transform-box: fill-box; transform-origin: center; animation: ml-land 1.8s ${EASE} infinite both; }
-          @keyframes ml-draw { 0% { stroke-dashoffset: 1 } 55%, 82% { stroke-dashoffset: 0; opacity: 1 } 100% { stroke-dashoffset: 0; opacity: 0 } }
-          @keyframes ml-land { 0%, 30% { transform: scale(0) } 50%, 82% { transform: none; opacity: 1 } 100% { transform: none; opacity: 0 } }
+          [data-playing] .ml-t { stroke-dasharray: 1; animation: ml-trail 1.8s linear infinite both; }
+          [data-playing] .ml-b { transform-box: fill-box; transform-origin: 50% 100%; animation: ml-ball 1.8s linear infinite both; }
+          @keyframes ml-trail { ${K.trail} }
+          @keyframes ml-ball { ${K.ball} }
           @media (prefers-reduced-motion: reduce) {
-            [data-playing] .ml-c, [data-playing] .ml-e { animation: ml-fade 1.8s ease-in-out infinite both; stroke-dasharray: none; }
+            [data-playing] .ml-t, [data-playing] .ml-b { animation: ml-fade 1.8s ease-in-out infinite both; stroke-dasharray: none; }
             @keyframes ml-fade { 50% { opacity: .4 } }
           }
         `}</style>
       )}
-      {tile && <rect width="64" height="64" rx="15" fill="#2A48F0" />}
-      <g transform={tile ? "translate(11.52 11.52) scale(0.64)" : undefined} fill="currentColor" stroke="currentColor" color={tile ? "#fff" : undefined}>
-        <path className="ml-c" d={P.curve} fill="none" strokeWidth={STROKE} strokeLinecap="round" pathLength={1} />
-        <path d={P.start} stroke="none" />
-        <path className="ml-e" d={P.end} stroke="none" />
+      {tile && <rect width="64" height="64" rx="15" fill={BRAND.blue} />}
+      <g transform={tile ? TILE : undefined} color={tile ? "#fff" : undefined}>
+        <path className="ml-t" d={P.trail} fill="none" stroke="currentColor" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round" pathLength={1} />
+        <circle className="ml-b" cx={BALL.cx} cy={BALL.cy} r={BALL.r} fill="currentColor" />
       </g>
     </svg>
   );

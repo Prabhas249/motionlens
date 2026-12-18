@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import { BrandMark } from "@/components/brand-mark";
-import { BRAND, CURVE, CURVE_SOURCE } from "@/lib/brand";
+import { BOUNCE, BRAND, ballAt } from "@/lib/brand";
 import { CopyColor } from "./copy-color";
 
 export const metadata: Metadata = {
   title: "Brand kit",
-  description: "The MotionLens mark, colours, type and files. The mark is a real easing curve, measured on linear.app.",
+  description: "The MotionLens mark, colours, type and files. The mark is a bouncing ball whose path is a lowercase m.",
   alternates: { canonical: "/brand" },
 };
 
-// Graph-editor coordinates of the mark inside its 64-unit box (see lib/brand.ts).
-const g = (x: number, y: number) => ({ left: `${((11 + x * 42) / 64) * 100}%`, top: `${((53 - y * 42) / 64) * 100}%` });
+// A point of the mark's 64-unit box as a position inside its figure (see lib/brand.ts).
+const g = (x: number, y: number) => ({ left: `${(x / 64) * 100}%`, top: `${(y / 64) * 100}%` });
+const DROP = ballAt(0);
 
 const grounds = [
   { bg: BRAND.paper, fg: BRAND.ink, label: "Ink on paper" },
@@ -45,7 +46,7 @@ const say = "mt-4 max-w-[52ch] text-pretty text-[17px] leading-[1.55] text-[#5d6
 export default function BrandPage() {
   return (
     <main className="ml-[calc(50%-50vw)] w-screen bg-white pb-32 text-[#0B0B0C] [color-scheme:light]">
-      {/* The mark at full scale, so the first thing you see is the curve itself. */}
+      {/* The mark at full scale, so the first thing you see is the bounce itself. */}
       <section className="relative h-[min(92svh,820px)] min-h-[520px] overflow-hidden bg-[#2A48F0]">
         <BrandMark className="absolute top-[8%] right-[4vw] h-[84%] w-auto text-white" />
         <h1 className={`${wrap} absolute inset-x-0 bottom-12 text-[clamp(48px,8vw,120px)] font-medium leading-[0.95] tracking-[-0.055em]`}>
@@ -56,18 +57,25 @@ export default function BrandPage() {
       <div className={wrap}>
         <section className="grid items-center gap-12 pt-[clamp(80px,10vw,150px)] md:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <h2 className={h2}>The mark is a measurement</h2>
+            <h2 className={h2}>A bouncing ball draws our m</h2>
             <p className={say}>
-              It isn&apos;t a drawn swoosh. It is cubic-bezier({CURVE.join(", ")}), the easing MotionLens read from{" "}
-              {CURVE_SOURCE.site}&apos;s {CURVE_SOURCE.element} as it rose into place over {CURVE_SOURCE.duration}ms. Drawn
-              between its two handles, the way a motion designer&apos;s graph editor shows it.
+              Drop a ball and let it bounce twice. Its path is a lowercase m: the drop is the stem, the two bounces are
+              the arches, and the three times it touches the ground are the feet. Then it hops once more and rests as the
+              full stop.
+            </p>
+            <p className={say}>
+              Nothing is drawn by hand. It is real gravity, and every bounce keeps {Math.round(BOUNCE.keep * 100)}% of its
+              speed, so the second arch is lower than the first. The bouncing ball is the first exercise every animator
+              does, because it teaches timing and spacing. Those are the two things MotionLens measures.
             </p>
           </div>
-          <figure className="relative mx-auto aspect-square w-full max-w-[440px] font-mono text-[12px] tabular-nums">
+          <figure className="relative mx-auto aspect-square w-full max-w-[440px] font-mono text-[12px] tabular-nums text-[#8a9096]">
             <BrandMark className="absolute inset-0 size-full text-[#2A48F0]" />
-            <span className="absolute translate-x-14 -translate-y-2 text-[#8a9096]" style={g(0, 0)}>0ms</span>
-            <span className="absolute -translate-x-[calc(100%+56px)] -translate-y-2 text-[#8a9096]" style={g(1, 1)}>{CURVE_SOURCE.duration}ms</span>
-            <figcaption className="absolute inset-x-0 -bottom-8 text-center text-[#0B0B0C]">cubic-bezier({CURVE.join(", ")})</figcaption>
+            <span className="absolute -translate-x-1/2 -translate-y-[calc(100%+30px)]" style={g(DROP[0], DROP[1])}>dropped</span>
+            <span className="absolute -translate-x-1/2 translate-y-6" style={g(BOUNCE.x1, BOUNCE.ground)}>at rest</span>
+            <figcaption className="absolute inset-x-0 -bottom-2 text-center text-[#0B0B0C]">
+              g = 1 · each bounce keeps {BOUNCE.keep} of its speed
+            </figcaption>
           </figure>
         </section>
 
@@ -138,10 +146,11 @@ export default function BrandPage() {
         </section>
 
         <section className="pt-[clamp(80px,10vw,150px)]">
-          <h2 className={h2}>It draws its own easing</h2>
+          <h2 className={h2}>It bounces while it works</h2>
           <p className={say}>
-            While something is measured, the curve draws itself with the very easing it pictures, then the end dot lands.
-            It is the loading state everywhere in the product. It never spins.
+            While something is measured, the ball drops, draws the m as it bounces, and lands as the full stop with a
+            small squash. The keyframes come from the same gravity as the mark. It is the loading state everywhere in
+            the product. It never spins.
           </p>
           <div className="mt-11 grid gap-3.5 sm:grid-cols-2">
             <div className="grid min-h-[300px] place-items-center rounded-[26px] bg-[#0B0B0C] text-white">

@@ -50,9 +50,9 @@ export default function OgImage() {
               justifyContent: "center",
             }}
           >
-            <svg width="46" height="46" viewBox="0 0 64 64">
-          <path d={P.curve} fill="none" stroke="#fff" strokeWidth={STROKE} strokeLinecap="round" />
-          <path d={P.start + P.end} fill="#fff" />
+            <svg width="56" height="56" viewBox="0 0 64 64">
+          <path d={P.trail} fill="none" stroke="#fff" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round" />
+          <path d={P.ball} fill="#fff" />
         </svg>
           </div>
           <div style={{ fontSize: 44, fontWeight: 500, letterSpacing: -1.5, display: "flex" }}>MotionLens</div>
