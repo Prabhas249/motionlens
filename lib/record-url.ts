@@ -68,6 +68,8 @@ export class RecordError extends Error {
   constructor(
     readonly stage: RecordStage,
     cause: unknown,
+    /** Counts only, safe to show: helps tell a still page from a recorder that saw nothing. */
+    readonly detail?: string,
   ) {
     super(cause instanceof Error ? cause.message : String(cause));
     this.name = "RecordError";
@@ -208,7 +210,10 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
       console.warn("[record] couldn't read the page's animations:", e);
     }
     if (opts.measureOnly) return { video: Buffer.alloc(0), measured, final };
-    if (frames.length < 5) throw new RecordError("still", "The page produced almost no visual changes to record.");
+    if (frames.length < 5) {
+      const detail = `${all.length} painted, ${frames.length} kept, ${all.filter((f) => !f.ts).length} unstamped`;
+      throw new RecordError("still", "The page produced almost no visual changes to record.", detail);
+    }
 
     // Assemble with real per-frame durations (concat demuxer).
     const lines: string[] = [];
