@@ -1,3 +1,4 @@
+import type * as React from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { siteConfig } from "@marketing/lib/config";
@@ -6,6 +7,7 @@ import { AppWindow } from "./app-window";
 import { Plate } from "./plate";
 import { UrlForm } from "./url-form";
 import { ClipCard, CopyCommand, type Clip } from "./client-bits";
+import { CodeWindow } from "./code-window";
 
 export const GITHUB = "https://github.com/Prabhas249/motionlens";
 
@@ -91,59 +93,104 @@ export async function Hero() {
 
 /* ───────────────────────── two ways in ───────────────────────── */
 
-const example = LINEAR_SAMPLE.rows[4];
+/* A frame of Muybridge's plate, and a piece of the product standing in it. */
+function Scene({ frame, children, className = "" }: { frame: number; children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`relative isolate overflow-hidden rounded-[24px] bg-[#eef1fa] ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={`/landing/frames/${String(frame).padStart(2, "0")}.webp`}
+        alt=""
+        loading="lazy"
+        className="absolute inset-0 -z-10 size-full object-cover"
+      />
+      {children}
+    </div>
+  );
+}
+
+const MEASURED = [0, 2, 4, 5, 6, 7].map((i) => LINEAR_SAMPLE.rows[i]);
 
 export function TwoWays() {
   return (
     <section id="how" className={`${wrap} ${gap}`}>
-      <h2 className={h2}>Two ways in, and it tells you which is which</h2>
-      <p className={say}>
-        A live page gives exact numbers. A recording gives a careful estimate. MotionLens never mixes the two up.
-      </p>
-      <div className="mt-12 grid gap-4 md:grid-cols-2">
-        <article className="flex flex-col rounded-[26px] bg-[#F4F3EF] p-[clamp(24px,3vw,40px)]">
-          <h3 className="text-[22px] font-medium tracking-[-0.025em]">Paste a link. Exact.</h3>
-          <p className="mt-3 max-w-[46ch] text-[15px] leading-[1.6] text-[#5d646a]">
-            We open the page in a real browser and read what it runs while it plays: CSS animations, transitions, the
-            Web Animations API and script-driven styles. Load, scroll, hover or click.
+      <h2 className={h2}>
+        Point it at anything that moves.
+        <span className="block text-[#9aa0a6]">It tells you what is exact and what is a guess.</span>
+      </h2>
+      <div className="mt-14 grid grid-cols-1 gap-5 lg:grid-cols-[1.25fr_1fr]">
+        <article className="min-w-0">
+          <Scene frame={5} className="h-[clamp(360px,34vw,440px)] p-[clamp(16px,3vw,36px)] pb-0">
+            <div className="h-full overflow-hidden rounded-t-[14px] bg-white shadow-[0_0_0_1px_rgb(15_23_80/0.08),0_30px_70px_-30px_rgb(15_23_80/0.6)]">
+              <div className="flex items-center justify-between border-b border-[#eef0f4] px-5 py-3.5">
+                <p className="text-[14px] font-medium">Measured from the page</p>
+                <span className="rounded-full bg-[#eaf7ef] px-2.5 py-0.5 text-[11.5px] text-[#1f7a46]">Exact</span>
+              </div>
+              <table className="w-full text-left text-[13px]">
+                <thead className="text-[11.5px] text-[#9aa0a6]">
+                  <tr>
+                    <th className="py-2.5 pl-5 font-normal">Element</th>
+                    <th className="py-2.5 font-normal">Starts</th>
+                    <th className="py-2.5 font-normal">Lasts</th>
+                    <th className="py-2.5 pr-5 font-normal max-sm:hidden">Easing</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {MEASURED.map((r) => (
+                    <tr key={r.name} className="border-t border-[#f1f2f5]">
+                      <td className="py-3 pl-5">
+                        <p className="font-medium">{r.name}</p>
+                      </td>
+                      <td className="py-3 font-mono tabular-nums">{r.start}ms</td>
+                      <td className="py-3 font-mono tabular-nums">{r.duration}ms</td>
+                      <td className="py-3 pr-5 font-mono text-[12px] text-[#5d646a] max-sm:hidden">{shortEasing(r.easing)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Scene>
+          <h3 className="mt-6 text-[20px] font-medium tracking-[-0.02em]">Paste a link. Exact numbers.</h3>
+          <p className="mt-2 max-w-[52ch] text-[15px] leading-[1.6] text-[#5d646a]">
+            A real browser opens the page and reads what it runs while it plays: CSS animations, transitions, the Web
+            Animations API and styles scripts change frame by frame. Load, scroll, hover or click.
           </p>
-          <dl className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-[16px] bg-[#e6e4de] text-[14px] [&>div]:bg-white [&>div]:px-4 [&>div]:py-3">
-            <div className="col-span-2">
-              <dt className="text-[12px] text-[#8a9096]">{LINEAR_SAMPLE.site}</dt>
-              <dd className="font-medium">{example.name}</dd>
-            </div>
-            <div>
-              <dt className="text-[12px] text-[#8a9096]">Starts</dt>
-              <dd className="font-mono tabular-nums">{example.start}ms</dd>
-            </div>
-            <div>
-              <dt className="text-[12px] text-[#8a9096]">Lasts</dt>
-              <dd className="font-mono tabular-nums">{example.duration}ms</dd>
-            </div>
-            <div className="col-span-2">
-              <dt className="text-[12px] text-[#8a9096]">Easing</dt>
-              <dd className="font-mono">{example.easing}</dd>
-            </div>
-          </dl>
         </article>
 
-        <article className="flex flex-col rounded-[26px] bg-[#F4F3EF] p-[clamp(24px,3vw,40px)]">
-          <h3 className="text-[22px] font-medium tracking-[-0.025em]">Drop a recording. Estimated.</h3>
-          <p className="mt-3 max-w-[46ch] text-[15px] leading-[1.6] text-[#5d646a]">
-            For apps and prototypes you can&apos;t link to. A model watches the film frame by frame, writes the timings it
-            sees and says how sure it is. Up to 30 seconds.
-          </p>
-          <div className="mt-8 flex items-end gap-4">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/examples/ex04.jpg" alt="" className="h-[180px] w-[144px] rounded-[14px] object-cover" />
-            <div className="pb-1 text-[14px]">
-              <span className="inline-block rounded-full bg-emerald-500/10 px-2 py-0.5 text-[12px] text-emerald-700">
-                High confidence
-              </span>
-              <p className="mt-2 max-w-[24ch] leading-[1.45]">Map pulls back to reveal friends dropping in</p>
-              <p className="text-[13px] text-[#8a9096]">a screen recording</p>
+        <article className="min-w-0">
+          <Scene frame={7} className="flex h-[clamp(360px,34vw,440px)] items-end justify-center p-[clamp(16px,3vw,36px)] pb-0">
+            <div className="flex h-[92%] w-full max-w-[380px] flex-col overflow-hidden rounded-t-[14px] bg-white shadow-[0_0_0_1px_rgb(15_23_80/0.08),0_30px_70px_-30px_rgb(15_23_80/0.6)]">
+              <div className="flex items-center justify-between border-b border-[#eef0f4] px-4 py-3">
+                <p className="truncate text-[13px] font-medium">map-reveal.mp4</p>
+                <span className="shrink-0 rounded-full bg-[#fff4e0] px-2.5 py-0.5 text-[11.5px] text-[#9a5b00]">Estimated</span>
+              </div>
+              <div className="flex min-h-0 flex-1 gap-4 p-4">
+                <video
+                  src="/examples/ex04.mp4"
+                  poster="/examples/ex04.jpg"
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  aria-label="Screen recording: a map pulls back to reveal friends dropping in"
+                  className="aspect-[9/19] w-[112px] shrink-0 self-start rounded-[10px] bg-[#f2f3f6] object-cover"
+                />
+                <div className="min-w-0 text-[13px]">
+                  <p className="font-medium leading-[1.4]">Map pulls back to reveal friends dropping in</p>
+                  <p className="mt-1 text-[12px] text-[#8a9096]">by @60fpsdesign</p>
+                  <p className="mt-4 text-[12.5px] leading-[1.5] text-[#5d646a]">
+                    Every timing from a film is marked <span className="font-mono text-[#0B0B0C]">≈</span>, and each run says how
+                    confident it is and what it could not see.
+                  </p>
+                </div>
+              </div>
             </div>
-          </div>
+          </Scene>
+          <h3 className="mt-6 text-[20px] font-medium tracking-[-0.02em]">Drop a recording. Careful estimates.</h3>
+          <p className="mt-2 max-w-[52ch] text-[15px] leading-[1.6] text-[#5d646a]">
+            For apps and prototypes you can&apos;t link to. A model watches the film, writes the timings it sees and says
+            how sure it is. Up to 30 seconds.
+          </p>
         </article>
       </div>
     </section>
@@ -180,50 +227,22 @@ export function Examples() {
 
 /* ───────────────────────── code ───────────────────────── */
 
-const head = LINEAR_SAMPLE.rows[0];
-const CSS = `/* ${LINEAR_SAMPLE.site}, headline: measured, not guessed */
-.title-line {
-  animation: rise ${head.duration}ms ${head.easing} both;
-  animation-delay: calc(${head.start}ms + var(--i) * ${head.stagger!.gap}ms);
-}
-
-@keyframes rise {
-  from { opacity: 0; transform: translateY(20%); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .title-line { animation-name: fade; }
-  @keyframes fade { from { opacity: 0; } }
-}`;
-
 export function Code() {
   return (
-    <section className={`${wrap} ${gap} grid grid-cols-1 items-center gap-12 md:grid-cols-[0.9fr_1.1fr]`}>
-      <div>
-        <h2 className={h2}>Code with the measured numbers in it</h2>
-        <p className={say}>
-          Every analysis exports Framer Motion, CSS, GSAP, Tailwind or React Native, plus a prompt your agent can follow.
-          The numbers come from the measurement, so nothing drifts. Code export is free.
-        </p>
-        <ul className="mt-8 space-y-2 text-[15px]">
-          <li>
-            <span className="font-mono text-[13px] text-[#2A48F0]">{shortEasing(head.easing)}</span>{" "}
-            <span className="text-[#5d646a]">easing, as Linear wrote it</span>
-          </li>
-          <li>
-            <span className="font-mono text-[13px] text-[#2A48F0]">{head.stagger!.gap}ms</span>{" "}
-            <span className="text-[#5d646a]">between each of the {head.stagger!.count} lines</span>
-          </li>
-          <li>
-            <span className="font-mono text-[13px] text-[#2A48F0]">reduced motion</span>{" "}
-            <span className="text-[#5d646a]">keeps the fade, drops the movement</span>
-          </li>
-        </ul>
-      </div>
-      <div className="overflow-hidden rounded-[18px] bg-[#0B0B0C] shadow-[0_24px_60px_-24px_rgb(0_0_0/0.45)]">
-        <div className="border-b border-white/10 px-5 py-3 font-mono text-[12px] text-white/55">headline.css</div>
-        <pre className="overflow-x-auto px-5 py-5 font-mono text-[13px] leading-[1.75] text-[#e8e8e6]">{CSS}</pre>
-      </div>
+    <section className={`${wrap} ${gap}`}>
+      <h2 className={h2}>
+        Code with the measured numbers in it.
+        <span className="block text-[#9aa0a6]">Five targets, and export is free.</span>
+      </h2>
+      <Scene frame={10} className="mt-14 p-[clamp(14px,4vw,56px)]">
+        <div className="mx-auto max-w-[820px]">
+          <CodeWindow />
+        </div>
+      </Scene>
+      <p className="mt-6 max-w-[64ch] text-[15px] leading-[1.6] text-[#5d646a]">
+        This is linear.app&apos;s headline: 8 lines, {LINEAR_SAMPLE.rows[0].duration}ms each,{" "}
+        {LINEAR_SAMPLE.rows[0].stagger!.gap}ms apart, on the curve Linear wrote. Every export keeps a reduced-motion path.
+      </p>
     </section>
   );
 }
@@ -233,26 +252,78 @@ export function Code() {
 const MCP = `claude mcp add --transport http motionlens https://motionlens.dev/api/mcp \\
   --header "Authorization: Bearer YOUR_API_KEY"`;
 
+function Terminal() {
+  const r = LINEAR_SAMPLE.rows;
+  return (
+    <div className="overflow-hidden rounded-[14px] bg-[#0d0e11] font-mono text-[12.5px] leading-[1.75] text-[#d9dadc] shadow-[0_0_0_1px_rgb(255_255_255/0.06),0_30px_80px_-30px_rgb(10_20_80/0.7)] max-sm:text-[11px]">
+      <div className="flex items-center gap-1.5 border-b border-white/[0.07] px-4 py-3">
+        <i className="size-[10px] rounded-full bg-white/15" />
+        <i className="size-[10px] rounded-full bg-white/15" />
+        <i className="size-[10px] rounded-full bg-white/15" />
+        <span className="ml-3 text-[11.5px] text-white/40">claude · ~/site</span>
+      </div>
+      <div className="space-y-3 px-4 py-4">
+        <p>
+          <span className="text-white/40">&gt;</span> <span className="text-white">measure the hero on linear.app and rebuild it in our landing page</span>
+        </p>
+        <div>
+          <p>
+            <span className="text-[#8fa2ff]">⏺</span> <span className="text-white">motionlens · analyze_url</span>
+            <span className="text-white/45">(url: &quot;https://linear.app&quot;, interaction: &quot;load&quot;)</span>
+          </p>
+          <p className="pl-4 text-white/55">⎿ {LINEAR_SAMPLE.measured} animations read from the running page</p>
+        </div>
+        <div>
+          <p>
+            <span className="text-[#8fa2ff]">⏺</span> <span className="text-white">Using the measured timings:</span>
+          </p>
+          {[r[0], r[2], r[4], r[7]].map((x) => (
+            <p key={x.name} className="grid grid-cols-[1fr_auto] gap-4 pl-4 text-white/60">
+              <span className="truncate">{x.name}</span>
+              <span className="tabular-nums">
+                {x.start}+{x.duration}ms <span className="text-[#8fa2ff]">{shortEasing(x.easing)}</span>
+              </span>
+            </p>
+          ))}
+        </div>
+        <p>
+          <span className="text-[#7fd49b]">⏺</span> <span className="text-white">Update</span>
+          <span className="text-white/45">(app/page.tsx, app/globals.css)</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function Editor() {
   return (
-    <section id="agents" className={`${wrap} ${gap} grid grid-cols-1 items-center gap-12 md:grid-cols-[1.1fr_0.9fr]`}>
-      <div className="order-2 min-w-0 space-y-4 md:order-1">
-        <CopyCommand label="Claude Code" command={MCP} />
-        <div className="rounded-[14px] bg-[#F4F3EF] px-5 py-4 text-[15px] leading-[1.55]">
-          <span className="text-[#8a9096]">You:</span> measure the hero on linear.app and rebuild it in our landing page
-          with the same timing.
+    <section id="agents" className={`${wrap} ${gap}`}>
+      <h2 className={h2}>
+        Ask from your editor.
+        <span className="block text-[#9aa0a6]">Your agent measures, then builds.</span>
+      </h2>
+      <div className="mt-14 grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.4fr_1fr]">
+        <Scene frame={2} className="min-w-0 p-[clamp(14px,3.5vw,44px)]">
+          <Terminal />
+        </Scene>
+        <div className="min-w-0 space-y-5 lg:pt-4">
+          <p className="text-[17px] leading-[1.6] text-[#5d646a]">
+            MotionLens is an MCP server. Claude Code, Cursor, Windsurf, Codex and any other MCP client can measure a page,
+            read a clip or open an earlier run, then write the motion with the real numbers.
+          </p>
+          <CopyCommand label="Claude Code" command={MCP} />
+          <ul className="grid grid-cols-2 gap-2 text-[13px]">
+            {["analyze_url", "analyze_clip", "get_analysis", "list_analyses"].map((t) => (
+              <li key={t} className="rounded-[10px] bg-[#f4f5f8] px-3 py-2 font-mono">
+                {t}
+              </li>
+            ))}
+          </ul>
+          <Link href="/docs#mcp" className="inline-flex items-center gap-1 text-[15px] font-medium text-[#2A48F0] hover:underline">
+            Set up in a minute
+            <ArrowRight className="size-4" aria-hidden />
+          </Link>
         </div>
-      </div>
-      <div className="order-1 md:order-2">
-        <h2 className={h2}>Ask from your editor</h2>
-        <p className={say}>
-          MotionLens is an MCP server, so Claude Code, Cursor, Windsurf and Codex can call it directly: measure a page,
-          read a clip, open an earlier analysis. Make a key in the app, paste one command.
-        </p>
-        <Link href="/docs" className="mt-6 inline-flex items-center gap-1 text-[15px] font-medium text-[#2A48F0] hover:underline">
-          Set up guide
-          <ArrowRight className="size-4" aria-hidden />
-        </Link>
       </div>
     </section>
   );
@@ -260,27 +331,37 @@ export function Editor() {
 
 /* ───────────────────────── open source ───────────────────────── */
 
-export function OpenSource() {
+export async function OpenSource() {
+  const downloads = await mcpDownloads();
+  const facts = [
+    { k: "MIT", v: "Licence. The hosted app runs the same code." },
+    { k: "4", v: "MCP tools your agent can call." },
+    { k: "4", v: "Model providers: Gemini, Claude, OpenAI, OpenRouter." },
+    ...(downloads ? [{ k: downloads.toLocaleString("en-US"), v: "npm downloads of the MCP server last month." }] : []),
+  ];
   return (
     <section className={`${wrap} ${gap}`}>
-      <div className="grid grid-cols-1 gap-10 rounded-[32px] bg-[#0B0B0C] p-[clamp(28px,5vw,64px)] text-white md:grid-cols-[1.2fr_0.8fr] md:items-end">
-        <div>
-          <h2 className={h2}>Open source, MIT</h2>
-          <p className="mt-5 max-w-[52ch] text-pretty text-[17px] leading-[1.6] text-white/65">
-            The recorder, the engine and the MCP server live in one public repo. Read exactly how a number was measured,
-            send a fix, or run the whole thing on your own model keys.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3 md:justify-end">
-          <a
-            href={GITHUB}
-            className="inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-[15px] font-medium text-[#0B0B0C] transition-transform duration-150 ease-out active:scale-[0.96]"
-          >
-            View on GitHub
-            <ArrowUpRight className="size-4" aria-hidden />
-          </a>
-        </div>
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <h2 className={h2}>
+          Open source.
+          <span className="block text-[#9aa0a6]">Check how every number was made.</span>
+        </h2>
+        <a
+          href={GITHUB}
+          className="inline-flex h-11 items-center gap-2 rounded-full bg-[#0B0B0C] px-5 text-[15px] font-medium text-white transition-transform duration-150 ease-out active:scale-[0.96]"
+        >
+          View on GitHub
+          <ArrowUpRight className="size-4" aria-hidden />
+        </a>
       </div>
+      <dl className="mt-12 grid grid-cols-2 border-t border-[#e8e9ee] md:grid-cols-4">
+        {facts.map((f, i) => (
+          <div key={i} className="border-b border-[#e8e9ee] py-6 pr-6 md:border-b-0">
+            <dt className="text-[clamp(32px,3.4vw,44px)] font-medium tracking-[-0.04em] tabular-nums">{f.k}</dt>
+            <dd className="mt-1 max-w-[24ch] text-[14px] leading-[1.5] text-[#5d646a]">{f.v}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   );
 }
