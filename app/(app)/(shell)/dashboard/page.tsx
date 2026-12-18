@@ -336,6 +336,22 @@ export default function Page() {
     xhr.send(form)
   }
 
+  // Hand-off from the landing page: /dashboard?url=linear.app starts that run.
+  const handedOff = useRef(false)
+  useEffect(() => {
+    if (handedOff.current) return
+    const url = new URLSearchParams(window.location.search).get("url")
+    if (!url) return
+    handedOff.current = true
+    const d = { ...EMPTY_DRAFT, url }
+    window.history.replaceState(null, "", "/dashboard")
+    queueMicrotask(() => {
+      setDraft(d)
+      void measureUrl(d)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once, on arrival
+  }, [])
+
   function reset() {
     beginRun() // cancel any in-flight stream so it can't resurrect the view
     setOpening(false)

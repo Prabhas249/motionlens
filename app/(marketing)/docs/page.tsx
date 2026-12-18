@@ -19,8 +19,8 @@ export default function DocsPage() {
                 <p>Three steps, about a minute:</p>
                 <ol className="ml-5 list-decimal space-y-1">
                     <li>
-                        Sign in and open the dashboard. New accounts get{" "}
-                        <strong className="text-foreground">5 free credits</strong> — no card.
+                        Open the dashboard. No account needed: you start with{" "}
+                        <strong className="text-foreground">5 free credits</strong>. Sign in to keep your history.
                     </li>
                     <li>
                         Drop in a short clip (MP4/MOV/GIF) of the animation you want, or paste
