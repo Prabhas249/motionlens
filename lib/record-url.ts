@@ -145,16 +145,25 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     // the screencast. Until it proves it works, also take screenshots as fast as the browser allows;
     // the poller stops itself as soon as the screencast has sent a few frames.
     const polled: { data: string; ts: number; got: number }[] = [];
+    const shots = { tried: 0, failed: 0, stalled: 0, ms: 0, error: "" };
     polling = true;
     const poller = (async () => {
       while (polling && all.length < 5 && cdp.connection()) {
         // A screenshot can stall while the page navigates; never let one hold up the recording.
+        const began = Date.now();
+        shots.tried++;
         const shot = await Promise.race([
-          cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 72 }).catch(() => null),
-          new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+          cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 72, optimizeForSpeed: true }).catch((e: Error) => {
+            shots.failed++;
+            shots.error ||= String(e?.message ?? e).slice(0, 80);
+            return null;
+          }),
+          new Promise<"stalled">((r) => setTimeout(() => r("stalled"), 1500)),
         ]);
+        if (shot === "stalled") shots.stalled++;
+        else shots.ms += Date.now() - began;
         const now = Date.now() / 1000;
-        if (shot?.data) polled.push({ data: shot.data, ts: now, got: now });
+        if (shot && shot !== "stalled" && shot.data) polled.push({ data: shot.data, ts: now, got: now });
         else await new Promise((r) => setTimeout(r, 50));
       }
     })();
@@ -234,7 +243,11 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     }
     if (opts.measureOnly) return { video: Buffer.alloc(0), measured, final };
     if (frames.length < 5) {
-      const detail = `${all.length} painted, ${frames.length} kept, ${all.filter((f) => !f.ts).length} unstamped`;
+      const ok = shots.tried - shots.failed - shots.stalled;
+      const detail =
+        `${all.length} painted, ${frames.length} kept, ${all.filter((f) => !f.ts).length} unstamped; ` +
+        `screenshots ${polled.length} kept of ${shots.tried} (${shots.failed} failed, ${shots.stalled} stalled` +
+        `${ok > 0 ? `, ~${Math.round(shots.ms / ok)}ms each` : ""}${shots.error ? `, "${shots.error}"` : ""})`;
       throw new RecordError("still", "The page produced almost no visual changes to record.", detail);
     }
 
