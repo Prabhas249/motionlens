@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { easingOf, ms, slug, toMarkdown } from "../lib/blueprint-export";
+import { easingOf, ms, prettyElement, slug, toMarkdown } from "../lib/blueprint-export";
 
 test("file names come from the title", () => {
   assert.equal(slug("A clean, two-beat load entrance!"), "a-clean-two-beat-load-entrance");
@@ -37,4 +37,11 @@ test("storyboard lines carry the frame time and the gap to the next frame", () =
   assert.match(md, /1\. \*\*0\.42s\*\* \(next in 260ms\) Card rises/);
   assert.match(md, /2\. \*\*0\.68s\*\* Card settles/);
   assert.match(md, /3\. Undated/);
+});
+
+test("measured elements get readable names, not build hashes", () => {
+  assert.deepEqual(prettyElement('span.QI8oKG_titleLine._1pOi_G_enter "Where"'), { name: "“Where”", detail: "span · titleLine enter" });
+  assert.deepEqual(prettyElement("span._1pOi_G_caret"), { name: "caret", detail: "span" });
+  assert.equal(prettyElement('div.YX15kq_frame "HomeIssuesDocumentsPulseFavorites"').name, "frame");
+  assert.equal(prettyElement("button").name, "button");
 });

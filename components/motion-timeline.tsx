@@ -2,7 +2,7 @@ import { isBezier, isTimed, easingOf, ms } from "@/lib/blueprint-export";
 import type { Motion } from "@/lib/engine/types";
 
 /** The easing itself, drawn: time across, progress up. Overshoot is allowed to leave the box. */
-function Curve({ b }: { b: number[] }) {
+export function Curve({ b }: { b: number[] }) {
   const [x1, y1, x2, y2] = b;
   return (
     <svg viewBox="0 0 16 16" className="size-4 shrink-0 overflow-visible" aria-hidden>
