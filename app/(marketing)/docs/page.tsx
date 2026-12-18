@@ -74,7 +74,7 @@ export default function DocsPage() {
             for your agent.
           </li>
         </ol>
-        <p>Sign in with Google any time to keep your history and make an API key. Runs you made as a guest stay with you.</p>
+        <p>Runs without an account are saved in that browser and listed under History. Sign in with Google to keep your history on every device and make an API key.</p>
       </section>
 
       <section>
