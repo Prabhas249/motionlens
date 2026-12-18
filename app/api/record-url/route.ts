@@ -88,5 +88,5 @@ export async function POST(req: Request) {
     return Response.json({ error: "Couldn't save the recording. Please try again." }, { status: 500 });
   }
   const screenshot = rec.final && rec.final.length <= MAX_SHOT ? `data:image/jpeg;base64,${rec.final.toString("base64")}` : null;
-  return Response.json({ url, clipKey, measured: rec.measured, screenshot });
+  return Response.json({ url, clipKey, measured: rec.measured, waiting: rec.waiting, screenshot });
 }

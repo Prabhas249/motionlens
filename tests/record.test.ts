@@ -77,6 +77,28 @@ test("localhost is filmed only when the caller allows it", { skip: !chrome }, as
   }
 });
 
+test("reads a custom property a script animates, with its unit", { skip: !chrome }, async () => {
+  const { measured } = await record(
+    page(`<div id="b" style="width:80px;height:80px;background:red;transform:translateX(var(--x))">x</div><script>
+      const t0=performance.now()+700;(function f(n){const p=Math.min(1,Math.max(0,(n-t0)/800));
+      if(n>=t0)b.style.setProperty('--x',(240*(1-Math.pow(1-p,3))).toFixed(2)+'px');if(p<1)requestAnimationFrame(f)})(t0-700)</script>`),
+    { seconds: 3 },
+  );
+  const row = measured.find((m) => m.property === "--x")!;
+  assert.ok(row, JSON.stringify(measured.map((m) => m.property)));
+  assert.equal(row.source, "js-style");
+  near(row.duration_ms, 800, 60, "duration");
+  assert.match(row.to, /^240px$/);
+});
+
+test("counts animations that never played while filmed", { skip: !chrome }, async () => {
+  const { waiting } = await record(
+    page(`<style>@keyframes up{from{opacity:0}to{opacity:1}}.wait{animation:up 1s paused}</style><p class="wait">a</p><p class="wait">b</p><p style="animation:up 300ms">c</p>`),
+    { seconds: 3 },
+  );
+  assert.equal(waiting, 2);
+});
+
 test("catches an entrance where the whole page fades in from nothing", { skip: !chrome }, async () => {
   const { measured, video } = await record(
     page(`<style>@keyframes up{from{opacity:0}to{opacity:1}}p{animation:up 640ms ease-out both}</style><p>one</p><p style="animation-delay:90ms">two</p>`),

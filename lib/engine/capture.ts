@@ -12,8 +12,14 @@ type RawAnimation = {
   delay?: number;
   props: { name: string; from: string; to: string; easing: string }[];
 };
-type RawTrack = { el: string; group: string; prop: string; samples: [number, number][] };
-export type RawCapture = { origin: number; animations: RawAnimation[]; tracks: RawTrack[] };
+type RawTrack = { el: string; group: string; prop: string; samples: [number, number][]; unit?: string };
+export type RawCapture = {
+  origin: number;
+  animations: RawAnimation[];
+  tracks: RawTrack[];
+  /** Animations the page set up but never played while we watched: usually waiting to scroll into view. */
+  waiting?: number;
+};
 
 /** Serialized into the page: must not reference anything outside its own body. */
 export function installRecorder() {
@@ -76,9 +82,9 @@ export function installRecorder() {
         if (tracks.size >= MAX) continue;
         tracks.set(el, (t = {}));
       }
-      const put = (prop: string, v: number) => {
+      const put = (prop: string, v: number, unit?: string) => {
         if (!Number.isFinite(v)) return;
-        const tr = (t![prop] ??= { el: label(el), group: group(el), prop, samples: [] });
+        const tr = (t![prop] ??= { el: label(el), group: group(el), prop, samples: [], unit });
         if (tr.samples.length < 2000) tr.samples.push([now, Math.round(v * 1000) / 1000]);
       };
       if (el.style.opacity) put("opacity", parseFloat(el.style.opacity));
@@ -90,6 +96,13 @@ export function installRecorder() {
           put("scale", Math.hypot(m.a, m.b));
           put("rotate", (Math.atan2(m.b, m.a) * 180) / Math.PI);
         } catch { /* unparsable transform */ }
+      }
+      // Custom properties a script drives (Framer sites, GSAP, scroll progress): any single number, with its unit.
+      for (let i = 0; i < el.style.length; i++) {
+        const name = el.style[i];
+        if (!name.startsWith("--")) continue;
+        const m = el.style.getPropertyValue(name).trim().match(/^(-?\d*\.?\d+)(px|%|deg|rem|em|vw|vh|ms|s)?$/);
+        if (m) put(name, parseFloat(m[1]), m[2]);
       }
     }
     dirty.clear();
@@ -111,6 +124,8 @@ export function installRecorder() {
     origin: performance.timeOrigin,
     animations,
     tracks: [...tracks.values()].flatMap((t) => Object.values(t)),
+    // Set up but never started, as of now: paused until something (usually scrolling) plays them.
+    waiting: document.getAnimations().filter((a) => a.startTime === null && a.playState === "paused").length,
   });
 }
 
@@ -182,7 +197,7 @@ export function summarize(raw: RawCapture, clipStartEpochMs: number, clipMs: num
     }
   }
   for (const t of raw.tracks) {
-    const unit = UNIT[t.prop] ?? "";
+    const unit = t.unit ?? UNIT[t.prop] ?? "";
     for (const m of fitTrack(t.samples)) {
       const n = (v: number) => `${Math.round(v * 100) / 100}${unit}`;
       rows.push({

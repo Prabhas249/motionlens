@@ -40,7 +40,13 @@ export type RecordOptions = {
   measureOnly?: boolean;
 };
 /** `final`: the page as it looked when filming stopped. */
-export type Recording = { video: Buffer; measured: MeasuredMotion[]; final: Buffer | null };
+export type Recording = {
+  video: Buffer;
+  measured: MeasuredMotion[];
+  final: Buffer | null;
+  /** Animations the page set up but never played while filmed (usually waiting for a scroll). */
+  waiting: number;
+};
 
 async function blockPrivateHosts(page: Page) {
   await page.setRequestInterception(true);
@@ -247,7 +253,8 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     } catch (e) {
       console.warn("[record] couldn't read the page's animations:", e);
     }
-    if (opts.measureOnly) return { video: Buffer.alloc(0), measured, final };
+    const waiting = raw?.waiting ?? 0;
+    if (opts.measureOnly) return { video: Buffer.alloc(0), measured, final, waiting };
     if (frames.length < 5) {
       const ok = shots.tried - shots.failed - shots.stalled;
       const detail =
@@ -277,7 +284,7 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
         "-movflags", "+faststart", "-an", out,
       ]),
     );
-    return { video: await readFile(out), measured, final };
+    return { video: await readFile(out), measured, final, waiting };
   } finally {
     polling = false;
     if (browser) await browser.close().catch(() => {});
