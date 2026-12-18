@@ -81,6 +81,22 @@ const at = async <T>(stage: RecordStage, step: () => Promise<T>): Promise<T> => 
   }
 };
 
+/**
+ * Screencast timestamps are wall-clock seconds on desktop Chrome, but the Linux Chromium we run in
+ * production can stamp frames on another clock (or not at all). Then every frame looks older than the
+ * clip and the page seems not to move. The gaps between stamps are exact, so keep them, and move the
+ * whole run onto the wall clock using when each frame arrived (a frame never arrives before it is drawn).
+ */
+export function toWallClock(frames: { ts: number; got: number }[]): void {
+  if (!frames.length) return;
+  if (frames.some((f) => !f.ts)) {
+    for (const f of frames) f.ts = f.got;
+    return;
+  }
+  const shift = Math.min(...frames.map((f) => f.got - f.ts));
+  if (Math.abs(shift) > 2) for (const f of frames) f.ts += shift;
+}
+
 export async function recordUrl(url: string, opts: RecordOptions): Promise<Recording> {
   const { seconds, interaction = "load", selector, mobile = false, allowPrivate = false } = opts;
   const width = mobile ? 390 : 1440;
@@ -108,10 +124,10 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
 
     // CDP screencast: frames arrive only when pixels change, each with a
     // monotonic timestamp — exactly what we need for true durations.
-    const all: { data: string; ts: number }[] = [];
+    const all: { data: string; ts: number; got: number }[] = [];
     const cdp = await page.createCDPSession();
     cdp.on("Page.screencastFrame", (ev: { data: string; metadata: { timestamp?: number }; sessionId: number }) => {
-      all.push({ data: ev.data, ts: ev.metadata.timestamp || 0 });
+      all.push({ data: ev.data, ts: ev.metadata.timestamp || 0, got: Date.now() / 1000 });
       cdp.send("Page.screencastFrameAck", { sessionId: ev.sessionId }).catch(() => {});
     });
     await cdp.send("Page.startScreencast", {
@@ -180,6 +196,7 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     }
 
     // Keep the last frame painted before the clip starts: it is what was on screen at 0ms.
+    toWallClock(all);
     const t0 = clipStart / 1000;
     const before = all.filter((f) => f.ts <= t0).pop();
     const frames = [...(before ? [{ ...before, ts: t0 }] : []), ...all.filter((f) => f.ts > t0)];
