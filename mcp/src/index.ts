@@ -151,13 +151,17 @@ server.tool(
   page,
   (target) =>
     attempt("measure_url", async () => {
-      const { measured, final } = await film({ ...target, seconds: target.seconds ?? 5 }, 30, true);
+      const { measured, final, waiting } = await film({ ...target, seconds: target.seconds ?? 5 }, 30, true);
       const text = measured.length
         ? `${toMarkdown({ summary: `Motion on ${target.url}`, measured })}\nTimes count from ${
             (target.interaction ?? "load") === "load" ? "the first paint" : "300ms before the interaction"
           }. An easing marked ≈ is the closest fit to values set by a script; the rest are exact.`
         : "No DOM animation ran while filming. Try another `interaction` or a longer `seconds`. If the motion is canvas, WebGL or video, use analyze_url.";
-      const content: Content[] = [{ type: "text", text }];
+      const more =
+        waiting && (target.interaction ?? "load") !== "scroll"
+          ? `\n\n${waiting} more animation${waiting === 1 ? " is" : "s are"} set up but never played: usually they wait to be scrolled into view. Run again with interaction "scroll" to read ${waiting === 1 ? "it" : "them"}.`
+          : "";
+      const content: Content[] = [{ type: "text", text: text + more }];
       if (final) content.push({ type: "image", data: final.toString("base64"), mimeType: "image/jpeg" });
       return { content };
     }),

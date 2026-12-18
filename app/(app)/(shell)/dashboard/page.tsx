@@ -48,7 +48,7 @@ export default function Page() {
   // The composer's contents live here so they survive a run and come back after an error.
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
   // What the current run is working on, for the status screen.
-  const [run, setRun] = useState<{ kind: "url" | "file"; name: string; measured?: number; seconds?: number } | null>(null)
+  const [run, setRun] = useState<{ kind: "url" | "file"; name: string; measured?: number; waiting?: number; seconds?: number } | null>(null)
   // Exact timings from the page arrive with the film, long before the blueprint: show them at once.
   const [liveMeasured, setLiveMeasured] = useState<MeasuredMotion[]>([])
   const [copiedTimings, setCopiedTimings] = useState(false)
@@ -213,7 +213,8 @@ export default function Page() {
       if (runRef.current !== token) return
       if (!r.ok || !data.clipKey) throw new Error(data.error || "The page couldn't be filmed. Please try again.")
       const measured = (Array.isArray(data.measured) ? data.measured : []) as MeasuredMotion[]
-      setRun({ kind: "url", name: host, seconds, measured: measured.length })
+      const waiting = typeof data.waiting === "number" ? data.waiting : 0
+      setRun({ kind: "url", name: host, seconds, measured: measured.length, waiting })
       setLiveMeasured(measured)
       let shot: File | null = null
       if (typeof data.screenshot === "string") {
@@ -437,6 +438,10 @@ export default function Page() {
             ? `Read ${run.measured} animation${run.measured === 1 ? "" : "s"} from the running page`
             : "No CSS or script animations found, so timings come from the film"
           : "Reading timings from the running page",
+        detail:
+          filmed && run.waiting && draft.interaction !== "scroll"
+            ? `${run.waiting} more animation${run.waiting === 1 ? " waits" : "s wait"} to be scrolled into view. Measure with Scroll to read ${run.waiting === 1 ? "it" : "them"}.`
+            : undefined,
         state: filmed ? "done" : "next",
       },
       { label: "Writing the blueprint", state: phase === "analyzing" ? "now" : "next" },

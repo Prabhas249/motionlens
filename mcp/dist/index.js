@@ -145,9 +145,9 @@ function installRecorder() {
         if (tracks.size >= MAX) continue;
         tracks.set(el, t = {});
       }
-      const put = (prop, v) => {
+      const put = (prop, v, unit) => {
         if (!Number.isFinite(v)) return;
-        const tr = t[prop] ??= { el: label(el), group: group(el), prop, samples: [] };
+        const tr = t[prop] ??= { el: label(el), group: group(el), prop, samples: [], unit };
         if (tr.samples.length < 2e3) tr.samples.push([now, Math.round(v * 1e3) / 1e3]);
       };
       if (el.style.opacity) put("opacity", parseFloat(el.style.opacity));
@@ -160,6 +160,12 @@ function installRecorder() {
           put("rotate", Math.atan2(m.b, m.a) * 180 / Math.PI);
         } catch {
         }
+      }
+      for (let i = 0; i < el.style.length; i++) {
+        const name = el.style[i];
+        if (!name.startsWith("--")) continue;
+        const m = el.style.getPropertyValue(name).trim().match(/^(-?\d*\.?\d+)(px|%|deg|rem|em|vw|vh|ms|s)?$/);
+        if (m) put(name, parseFloat(m[1]), m[2]);
       }
     }
     dirty.clear();
@@ -179,7 +185,9 @@ function installRecorder() {
   window.__motionlens = () => ({
     origin: performance.timeOrigin,
     animations,
-    tracks: [...tracks.values()].flatMap((t) => Object.values(t))
+    tracks: [...tracks.values()].flatMap((t) => Object.values(t)),
+    // Set up but never started, as of now: paused until something (usually scrolling) plays them.
+    waiting: document.getAnimations().filter((a) => a.startTime === null && a.playState === "paused").length
   });
 }
 var NAMED = [
@@ -251,7 +259,7 @@ function summarize(raw, clipStartEpochMs, clipMs) {
     }
   }
   for (const t of raw.tracks) {
-    const unit = UNIT[t.prop] ?? "";
+    const unit = t.unit ?? UNIT[t.prop] ?? "";
     for (const m of fitTrack(t.samples)) {
       const n = (v) => `${Math.round(v * 100) / 100}${unit}`;
       rows.push({
@@ -1037,7 +1045,8 @@ async function recordUrl(url, opts) {
     } catch (e) {
       console.warn("[record] couldn't read the page's animations:", e);
     }
-    if (opts.measureOnly) return { video: Buffer.alloc(0), measured, final };
+    const waiting = raw?.waiting ?? 0;
+    if (opts.measureOnly) return { video: Buffer.alloc(0), measured, final, waiting };
     if (frames.length < 5) {
       const ok = shots.tried - shots.failed - shots.stalled;
       const detail = `${all.length} painted, ${frames.length} kept, ${all.filter((f) => !f.ts).length} unstamped; screenshots ${polled.length} kept of ${shots.tried} (${shots.failed} failed, ${shots.stalled} stalled${ok > 0 ? `, ~${Math.round(shots.ms / ok)}ms each` : ""}${shots.error ? `, "${shots.error}"` : ""})`;
@@ -1079,7 +1088,7 @@ async function recordUrl(url, opts) {
         out
       ])
     );
-    return { video: await readFile(out), measured, final };
+    return { video: await readFile(out), measured, final, waiting };
   } finally {
     polling = false;
     if (browser) await browser.close().catch(() => {
@@ -2551,10 +2560,13 @@ server.tool(
   "Read the exact animation values from a page in a few seconds: duration, easing, start time, stagger, from and to for each animated element. No AI model, no API key, nothing leaves this machine. Works with localhost, so use it to check an animation you just built or to copy the timing of a page you can open. Covers CSS animations and transitions, the Web Animations API, and libraries that write inline styles such as GSAP. It can't see canvas, WebGL or video; use analyze_url for those.",
   page,
   (target) => attempt("measure_url", async () => {
-    const { measured, final } = await film({ ...target, seconds: target.seconds ?? 5 }, 30, true);
+    const { measured, final, waiting } = await film({ ...target, seconds: target.seconds ?? 5 }, 30, true);
     const text2 = measured.length ? `${toMarkdown({ summary: `Motion on ${target.url}`, measured })}
 Times count from ${(target.interaction ?? "load") === "load" ? "the first paint" : "300ms before the interaction"}. An easing marked \u2248 is the closest fit to values set by a script; the rest are exact.` : "No DOM animation ran while filming. Try another `interaction` or a longer `seconds`. If the motion is canvas, WebGL or video, use analyze_url.";
-    const content = [{ type: "text", text: text2 }];
+    const more = waiting && (target.interaction ?? "load") !== "scroll" ? `
+
+${waiting} more animation${waiting === 1 ? " is" : "s are"} set up but never played: usually they wait to be scrolled into view. Run again with interaction "scroll" to read ${waiting === 1 ? "it" : "them"}.` : "";
+    const content = [{ type: "text", text: text2 + more }];
     if (final) content.push({ type: "image", data: final.toString("base64"), mimeType: "image/jpeg" });
     return { content };
   })

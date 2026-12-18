@@ -12,7 +12,8 @@
     "lint": "eslint .",
     "test": "tsx --test tests/*.test.ts",
     "bench": "tsx --env-file=.env.local bench/run.ts",
-    "brand": "tsx scripts/brand.mts"
+    "brand": "tsx scripts/brand.mts",
+    "coverage": "tsx bench/coverage.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.83",
