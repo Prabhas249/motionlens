@@ -63,7 +63,7 @@ export default function DocsPage() {
         <h2 id="start">Quick start</h2>
         <ol>
           <li>
-            Open the <Link href="/dashboard">dashboard</Link>. No account needed: a guest gets 5 free credits.
+            Open the <Link href="/dashboard">dashboard</Link>. No account needed: without one you get a few free runs a day, saved in your browser.
           </li>
           <li>
             Paste a page address, like <code>linear.app</code>, and press <strong>Measure</strong>. Or drop a screen
@@ -179,7 +179,7 @@ export default function DocsPage() {
           ]}
         />
         <p>
-          Guests and new accounts start with 5 credits. Pro is $9 a month for 150, Studio $19 for 300. If a run fails,
+          Without an account you get a few free runs a day, kept in your browser. New accounts start with 5 credits and keep their history everywhere. Pro is $9 a month for 150, Studio $19 for 300. If a run fails,
           its credits come back on their own. See <Link href="/#pricing">pricing</Link>.
         </p>
       </section>

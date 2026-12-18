@@ -379,7 +379,7 @@ export function Pricing() {
       name: "Free",
       price: "$0",
       description: "Try it now, no account",
-      features: ["5 credits to start", "Measure live pages and recordings", "Code export, always free", "Sign in to keep your history"],
+      features: ["A few runs a day, no account", "Runs saved in your browser", "Measure live pages and recordings", "Code export, always free"],
       cta: "Start measuring",
       href: "/dashboard",
     },
@@ -437,7 +437,7 @@ export function Pricing() {
 const FAQ = [
   {
     q: "Do I need an account?",
-    a: "No. Paste a page and press Measure. You get 5 free credits as a guest. Sign in with Google when you want to keep your history or use MotionLens from your editor.",
+    a: "No. Paste a page and press Measure. Runs without an account are free, a few a day, and saved in your browser. Sign in with Google to keep your history everywhere and use MotionLens from your editor.",
   },
   {
     q: "How exact are the numbers?",

@@ -33,8 +33,8 @@ export default function Page() {
       <Section title="Setup (two minutes)">
         <p>
           1. Sign in at{" "}
-          <Link href="/login" className="font-medium text-[#2A48F0] hover:underline">motionlens.dev</Link>{" "}
-          (5 free credits, no card) → open <strong className="text-foreground">MCP</strong> in the
+          <Link href="/login">motionlens.dev</Link>{" "}
+          (new accounts get 5 credits) → open <strong className="text-foreground">MCP</strong> in the
           sidebar → create an API key.
         </p>
         <p>2. Add the server to Claude Code:</p>

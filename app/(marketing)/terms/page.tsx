@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 export default function TermsPage() {
     return (
         <PageShell
+            plain
             eyebrow="Legal"
             title="Terms of Use"
             intro="By using MotionLens you agree to these terms. Questions? support@motionlens.dev."

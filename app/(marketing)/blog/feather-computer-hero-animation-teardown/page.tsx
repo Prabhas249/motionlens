@@ -96,8 +96,7 @@ export default function Page() {
             feather.computer, decoded
           </Link>
           .{" "}
-          <Link href="/login" className="font-medium text-[#2A48F0] hover:underline">Try it on any site</Link> —
-          new accounts get 5 free credits, no card.
+          <Link href="/dashboard">Try it on any site</Link>. No account needed.
         </p>
       </Section>
     </PostShell>

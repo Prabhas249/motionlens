@@ -96,10 +96,7 @@ export default function Page() {
 }`}</Code>
         <p>
           Words lose motion. Specs carry it.{" "}
-          <Link href="/login" className="font-medium text-[#2A48F0] hover:underline">
-            Give your agent eyes
-          </Link>{" "}
-          — 5 free credits, no card.
+          <Link href="/dashboard">Give your agent eyes</Link>. No account needed.
         </p>
       </Section>
     </PostShell>

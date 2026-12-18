@@ -18,5 +18,13 @@ const nextConfig = {
     // The dashboard films pages the same way.
     "/api/record-url": ["./node_modules/ffmpeg-static/**", "./node_modules/@sparticuz/chromium/**"],
   },
+  // Old placeholder pages point somewhere real.
+  async redirects() {
+    return [
+      { source: "/careers", destination: "/about", permanent: true },
+      { source: "/multi-agent-workflows", destination: "/integrations", permanent: true },
+      { source: "/community", destination: "https://github.com/Prabhas249/motionlens", permanent: false },
+    ];
+  },
 };
 export default nextConfig;

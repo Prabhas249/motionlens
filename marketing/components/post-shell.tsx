@@ -17,7 +17,7 @@ export function PostShell({ post, children }: { post: Post; children: React.Reac
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <PageShell
-        eyebrow={`${post.tag} · ${new Date(post.date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} · ${post.minutes} min`}
+        eyebrow={`${post.tag} · ${new Date(post.date).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} · ${post.minutes} min read`}
         title={post.title}
         intro={post.description}
       >
@@ -29,7 +29,7 @@ export function PostShell({ post, children }: { post: Post; children: React.Reac
 
 export function Code({ children }: { children: string }) {
   return (
-    <pre className="overflow-x-auto rounded-lg border border-border bg-muted/40 p-4 font-mono text-[13px] leading-relaxed text-foreground whitespace-pre-wrap">
+    <pre className="whitespace-pre-wrap break-words rounded-[14px] bg-[#0B0B0C] p-5 font-mono text-[13px] leading-[1.7] text-[#e6e8ee] shadow-[0_20px_50px_-30px_rgb(15_23_80/0.6)]">
       {children}
     </pre>
   );
