@@ -19,9 +19,7 @@ const LINKS = [
 function Lockup() {
   return (
     <Link href="/" className="flex items-center gap-2.5" aria-label="MotionLens home">
-      <span className="flex size-7 items-center justify-center rounded-lg bg-[#2A48F0] text-white">
-        <BrandMark className="w-[19px]" />
-      </span>
+      <BrandMark tile className="size-7" />
       <span className="text-[17px] font-medium tracking-[-0.035em]">MotionLens</span>
     </Link>
   );

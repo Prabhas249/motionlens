@@ -34,7 +34,6 @@ export function Hero() {
       {/* The place: one blue field. The window stands in it and runs off its bottom edge. */}
       <div className={`${wrap} mt-[clamp(48px,6vw,80px)]`}>
         <div className="relative h-[clamp(520px,52vw,640px)] overflow-hidden rounded-[32px] bg-[#2A48F0] px-[clamp(12px,4vw,56px)] pt-[clamp(28px,4vw,56px)]">
-          <BrandMark className="pointer-events-none absolute -top-[18%] -right-[12%] w-[62%] text-white/[0.07]" />
           <div className="relative mx-auto max-w-[1000px]">
             <TimelineWindow />
           </div>
@@ -349,7 +348,7 @@ export function Closing() {
   return (
     <section className={gap}>
       <div className="relative overflow-hidden bg-[#2A48F0] py-[clamp(80px,10vw,140px)] text-white">
-        <BrandMark className="pointer-events-none absolute top-1/2 -right-[8%] w-[min(70vw,900px)] -translate-y-1/2 text-white/[0.09]" />
+        <BrandMark className="pointer-events-none absolute top-1/2 right-[4%] h-[130%] w-auto -translate-y-1/2 text-white/[0.1]" />
         <div className={`${wrap} relative`}>
           <h2 className="max-w-[16ch] text-balance text-[clamp(40px,6vw,76px)] font-medium leading-[1] tracking-[-0.05em]">
             Measure your first animation
