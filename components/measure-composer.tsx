@@ -3,7 +3,9 @@
 import * as React from "react";
 import { AlertCircle, ArrowRight, FileVideo, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
 import { BrandMark } from "@/components/brand-mark";
+import { GUEST_OFF } from "@/lib/guest";
 import type { Mode } from "@/components/blueprint-view";
 
 export type Interaction = "load" | "scroll" | "hover" | "click";
@@ -21,6 +23,13 @@ export const EMPTY_DRAFT: Draft = { url: "", file: null, interaction: "load", se
 const EXAMPLES = ["linear.app", "vercel.com", "stripe.com", "raycast.com"];
 const CAP_S: Record<Mode, number> = { standard: 30, annotated: 30, precision: 10 };
 const COST: Record<Mode, number> = { standard: 2, annotated: 2, precision: 3 };
+// One plain line under the choices, so nobody has to guess what a choice does.
+const FILM_HINT: Record<Interaction, string> = {
+  load: "Films the first seconds after the page opens: entrances and anything that plays on its own.",
+  scroll: "Scrolls slowly down the page and catches what reveals on the way.",
+  hover: "Moves the pointer onto one element and holds it there.",
+  click: "Clicks one element and films what follows.",
+};
 
 function readDuration(file: File): Promise<number | null> {
   return new Promise((resolve) => {
@@ -192,7 +201,7 @@ export function MeasureComposer({
         {/* One field: a link, or the dropped file in its place. */}
         <div
           className={cn(
-            "mt-7 flex h-14 items-center gap-2 rounded-full border bg-card pr-1.5 pl-5",
+            "mt-7 flex h-14 items-center gap-2 rounded-full border bg-card pr-1.5 pl-5 max-sm:pl-4",
             "transition-[border-color,box-shadow] duration-150 ease-out focus-within:border-ring focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--ring)_25%,transparent)]",
           )}
         >
@@ -224,10 +233,10 @@ export function MeasureComposer({
           )}
           <button
             type="submit"
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-foreground px-5 text-[14px] font-medium text-background transition-transform duration-150 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-foreground px-5 text-[14px] max-sm:px-4 font-medium text-background transition-transform duration-150 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {draft.file ? "Analyze" : "Measure"}
-            <span className="font-mono text-[12px] tabular-nums opacity-60">{COST[mode]} cr</span>
+            <span className="font-mono text-[12px] tabular-nums opacity-60 max-sm:hidden">{COST[mode]} cr</span>
             <ArrowRight className="size-4" />
           </button>
         </div>
@@ -287,6 +296,12 @@ export function MeasureComposer({
           />
         </div>
 
+        <p className="mt-3 text-[13px] leading-[1.5] text-muted-foreground">
+          {draft.file
+            ? `A model watches the film frame by frame. ${mode === "precision" ? "Precision takes an extra pass on geometry, for clips up to 10s." : "Timings are careful estimates."}`
+            : `${FILM_HINT[draft.interaction]} ${draft.viewport === "mobile" ? "At 390×844." : "At 1440×900."}`}
+        </p>
+
         {needsSelector && !draft.file && (
           <input
             value={draft.selector}
@@ -313,7 +328,7 @@ export function MeasureComposer({
           <button
             type="button"
             onClick={() => setNoteOpen(true)}
-            className="mt-3 text-[13px] text-muted-foreground underline-offset-4 transition-[color] duration-150 hover:text-foreground hover:underline"
+            className="mt-2 text-[13px] text-muted-foreground underline-offset-4 transition-[color] duration-150 hover:text-foreground hover:underline"
           >
             Add a note on what to focus on
           </button>
@@ -321,7 +336,18 @@ export function MeasureComposer({
 
         {shown && (
           <p role="alert" className="mt-4 flex items-start gap-2 text-[13px] leading-[1.5] text-red-400">
-            <AlertCircle className="mt-0.5 size-3.5 shrink-0" /> {shown}
+            <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+            {shown === GUEST_OFF ? (
+              <span>
+                Runs without an account are switched off for now.{" "}
+                <Link href="/login" className="font-medium text-foreground underline underline-offset-4">
+                  Sign in with Google
+                </Link>{" "}
+                to measure. It&apos;s free and takes a few seconds.
+              </span>
+            ) : (
+              shown
+            )}
           </p>
         )}
 

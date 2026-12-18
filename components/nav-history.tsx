@@ -103,7 +103,7 @@ export function NavHistory() {
           ))}
           {loaded && items.length === 0 && (
             <p className={cn("px-2 py-1.5 text-xs text-muted-foreground")}>
-              No analyses yet — run one to see it here.
+              No runs yet. Your measurements will show up here.
             </p>
           )}
         </SidebarMenu>
