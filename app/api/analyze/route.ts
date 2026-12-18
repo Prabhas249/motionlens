@@ -261,7 +261,7 @@ export async function POST(req: Request) {
         } finally {
           const u = result.usage;
           console.log(
-            `[engine] ${mode} credits_charged=${charged ? creditCost : 0} calls=${u.calls} retries=${u.retries} in=${u.inTokens} out=${u.outTokens} usd=${u.usd.toFixed(4)} models=${JSON.stringify(u.models)}`,
+            `[engine] ${mode} credits_charged=${charged ? creditCost : 0} calls=${u.calls} retries=${u.retries} in=${u.inTokens} out=${u.outTokens} usd=${u.usd.toFixed(4)} models=${JSON.stringify(u.models)} steps=${JSON.stringify(u.steps)} attempts=${JSON.stringify(u.attempts)}`,
           );
           // Persist the clip + storyboard to R2 so History can replay them. Done
           // BEFORE closing so the function stays alive (Vercel can freeze once the

@@ -178,6 +178,35 @@ test("a model that hangs is hedged: the next one is asked too, and the first ans
   }
 });
 
+test("a model that hung once is asked last for the rest of the run", async () => {
+  const order: string[] = [];
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c)).on("end", () => {
+      const model = JSON.parse(raw).model as string;
+      order.push(model);
+      if (model === "stuck") return;
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: '{"ok":true}' } }] }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  process.env.OPENAI_BASE_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
+  try {
+    const client = createClient({ openai: "k" }, ["openai/stuck", "openai/quick"], 60_000, 1);
+    const ask = { schema: { type: "OBJECT", properties: {} }, hedgeMs: 200, timeoutMs: 20_000 };
+    await client.askJson([{ type: "text", text: "one" }], ask);
+    const t0 = Date.now();
+    await client.askJson([{ type: "text", text: "two" }], ask);
+    assert.ok(Date.now() - t0 < 150, `second ask waited on the stuck model: ${Date.now() - t0}ms`);
+    assert.deepEqual(order, ["stuck", "quick", "quick"]);
+  } finally {
+    delete process.env.OPENAI_BASE_URL;
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
 test("cancelling stops the request instead of walking the whole chain", async () => {
   let hits = 0;
   const server = createServer((req) => { hits++; req.resume(); }); // never answers
