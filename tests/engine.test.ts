@@ -19,7 +19,9 @@ test("parseMeasured caps and cleans what a client sends", () => {
 
 test("a spent daily quota moves on, a busy model is retried, a bad request stops", () => {
   assert.equal(classify({ status: 429, message: "Quota exceeded ... requests per day limit" }), "spent");
-  assert.equal(classify({ status: 503, message: "high demand" }), "retry");
+  assert.equal(classify({ status: 503, message: "high demand" }), "next");
+  assert.equal(classify({ status: 429, message: "You exceeded your current quota, please check your plan" }), "spent");
+  assert.equal(classify({ status: 404, message: "This model is no longer available to new users." }), "spent");
   assert.equal(classify({ status: 429, message: "slow down" }), "retry");
   assert.equal(classify({ status: 400, message: "bad schema" }), "fatal");
   assert.equal(classify(new TruncatedError()), "retry");
@@ -116,6 +118,83 @@ test("a busy model is asked again, and one with no quota is not", async () => {
     assert.ok(hits.broke <= 2, `asked the model with no quota ${hits.broke} times`); // 2 = the SDK's own retry
   } finally {
     delete process.env.OPENAI_BASE_URL;
+    server.close();
+  }
+});
+
+test("an overloaded model hands over to the next one at once", async () => {
+  const order: string[] = [];
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c)).on("end", () => {
+      const model = JSON.parse(raw).model as string;
+      order.push(model);
+      res.setHeader("content-type", "application/json");
+      if (model === "hot") {
+        res.statusCode = 503;
+        return res.end(JSON.stringify({ error: { message: "This model is currently experiencing high demand." } }));
+      }
+      res.end(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: '{"ok":true}' } }] }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  process.env.OPENAI_BASE_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
+  try {
+    const client = createClient({ openai: "k" }, ["openai/hot", "openai/cool"], 60_000, 1);
+    assert.deepEqual(await client.askJson([{ type: "text", text: "go" }], { schema: { type: "OBJECT", properties: {} } }), { ok: true });
+    assert.equal(order.filter((m) => m === "cool").length, 1);
+    assert.ok(order.indexOf("cool") > 0 && order.filter((m) => m === "hot").length <= 3, order.join(","));
+  } finally {
+    delete process.env.OPENAI_BASE_URL;
+    server.close();
+  }
+});
+
+test("a model that hangs is hedged: the next one is asked too, and the first answer wins", async () => {
+  const order: string[] = [];
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c)).on("end", () => {
+      const model = JSON.parse(raw).model as string;
+      order.push(model);
+      if (model === "stuck") return; // accepts the request, never answers
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: '{"ok":true}' } }] }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  process.env.OPENAI_BASE_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
+  try {
+    const client = createClient({ openai: "k" }, ["openai/stuck", "openai/quick"], 60_000, 1);
+    const t0 = Date.now();
+    const out = await client.askJson([{ type: "text", text: "go" }], { schema: { type: "OBJECT", properties: {} }, hedgeMs: 200, timeoutMs: 20_000 });
+    assert.deepEqual(out, { ok: true });
+    assert.ok(Date.now() - t0 < 5_000, `took ${Date.now() - t0}ms`);
+    assert.deepEqual(order.slice(0, 2), ["stuck", "quick"]);
+  } finally {
+    delete process.env.OPENAI_BASE_URL;
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test("cancelling stops the request instead of walking the whole chain", async () => {
+  let hits = 0;
+  const server = createServer((req) => { hits++; req.resume(); }); // never answers
+  await new Promise<void>((r) => server.listen(0, r));
+  process.env.OPENAI_BASE_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
+  try {
+    const client = createClient({ openai: "k" }, ["openai/a", "openai/b", "openai/c"], 60_000, 1);
+    const ctrl = new AbortController();
+    setTimeout(() => ctrl.abort(), 150);
+    const t0 = Date.now();
+    await assert.rejects(client.askText([{ type: "text", text: "go" }], { signal: ctrl.signal, hedgeMs: 10_000, timeoutMs: 20_000 }));
+    assert.ok(Date.now() - t0 < 2_000, `took ${Date.now() - t0}ms`);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(hits, 1);
+  } finally {
+    delete process.env.OPENAI_BASE_URL;
+    server.closeAllConnections();
     server.close();
   }
 });

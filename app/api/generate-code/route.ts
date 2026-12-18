@@ -43,10 +43,12 @@ export async function POST(req: Request) {
       framework,
       refine,
       frames: Array.isArray(frames) ? frames.filter((f): f is string => typeof f === "string") : undefined,
+      signal: req.signal, // a newer request replaced this one, or the tab closed: stop spending
     });
     console.log(`[codegen] ${framework} calls=${usage.calls} usd=${usage.usd.toFixed(4)} models=${JSON.stringify(usage.models)}`);
     return new Response(code, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   } catch (e) {
+    if (req.signal.aborted) return new Response(null, { status: 499 });
     console.error("[codegen] failed:", e);
     return Response.json({ error: "The MotionLens engine is busy right now. Please try again in a few minutes." }, { status: 503 });
   }

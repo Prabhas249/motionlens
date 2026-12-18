@@ -1,6 +1,6 @@
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { streamText, convertToModelMessages, type UIMessage } from "ai";
-import { MAIN_MODELS } from "@/lib/engine/models";
+import { FAST_MODELS, MAIN_MODELS } from "@/lib/engine/models";
 import { allow } from "@/lib/rate-limit";
 import { browserGuest, guestExtraAllowed } from "@/lib/browser-guest";
 import { createClient } from "@/lib/supabase/server";
@@ -12,8 +12,11 @@ export const maxDuration = 60;
 // so we pass it explicitly to avoid duplicating the env var.
 const google = createGoogleGenerativeAI({ apiKey: process.env.GEMINI_API_KEY });
 
-// Chat streams through the AI SDK, so it uses the first Gemini model in the engine's list.
-const MODEL = MAIN_MODELS.find((m) => m.startsWith("gemini-")) ?? "gemini-3.8-flash";
+// Chat streams through the AI SDK. It walks the engine's Gemini models, fast ones first, so one model
+// under high demand doesn't take the chat down with it.
+const CHAT_MODELS = [
+  ...new Set(["gemini-3-flash-preview", "gemini-3.5-flash-lite", ...FAST_MODELS, ...MAIN_MODELS].filter((m) => m.startsWith("gemini-"))),
+];
 
 export async function POST(req: Request) {
   // Signed-in users only — otherwise this is an open proxy to our model key.
@@ -41,11 +44,24 @@ export async function POST(req: Request) {
       ? `\n\nThe user's current Motion Blueprint (JSON):\n${JSON.stringify(blueprint)}`
       : `\n\nNo Blueprint is loaded yet. If the user asks about a specific animation, tell them to analyze a clip first.`);
 
-  const result = streamText({
-    model: google(MODEL),
-    system,
-    messages: await convertToModelMessages(messages),
-  });
-
-  return result.toUIMessageStreamResponse();
+  const modelMessages = await convertToModelMessages(messages);
+  for (const model of CHAT_MODELS) {
+    const result = streamText({ model: google(model), system, messages: modelMessages, maxRetries: 0 });
+    // Peek at the first part of a copy of the stream: an overloaded model fails before it says anything.
+    const reader = result.fullStream.getReader();
+    let failed = false;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value.type === "error") failed = true;
+      if (value.type === "error" || value.type === "text-delta" || value.type === "finish") break;
+    }
+    reader.cancel().catch(() => {});
+    if (failed) {
+      console.warn(`[chat] ${model} failed, trying the next model`);
+      continue;
+    }
+    return result.toUIMessageStreamResponse();
+  }
+  return Response.json({ error: "The AI models are overloaded right now. Try again in a few minutes." }, { status: 503 });
 }
