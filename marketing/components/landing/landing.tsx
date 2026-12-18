@@ -3,7 +3,7 @@ import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { siteConfig } from "@marketing/lib/config";
 import { LINEAR_SAMPLE, shortEasing } from "@marketing/lib/linear-sample";
-import { TimelineWindow } from "./timeline-window";
+import { HeroStage } from "./hero-stage";
 import { UrlForm } from "./url-form";
 import { ClipCard, CopyCommand, type Clip } from "./client-bits";
 
@@ -18,30 +18,28 @@ const gap = "pt-[clamp(96px,12vw,168px)]";
 
 export function Hero() {
   return (
-    <section id="hero" className="pt-[clamp(56px,9vw,112px)]">
+    <section id="hero" className="pt-[clamp(48px,7vw,96px)]">
       <div className={`${wrap} flex flex-col items-center text-center`}>
-        <h1 className="text-balance text-[clamp(42px,6.6vw,80px)] font-medium leading-[1] tracking-[-0.05em]">
+        <h1 className="text-balance text-[clamp(40px,6vw,76px)] font-medium leading-[1] tracking-[-0.05em]">
           Every animation, measured.
           <span className="block text-[#9aa0a6]">Exact timings for your AI agent.</span>
         </h1>
-        <p className="mt-6 max-w-[58ch] text-pretty text-[clamp(16px,1.4vw,18px)] leading-[1.6] text-[#5d646a]">
+        <p className="mt-6 max-w-[56ch] text-pretty text-[clamp(16px,1.4vw,18px)] leading-[1.6] text-[#5d646a]">
           Paste a page. MotionLens films it while reading every duration, delay and easing from the code that runs it,
           then hands Claude Code, Cursor or any agent a spec and code to build from.
         </p>
-        <UrlForm className="mt-9" />
+        <UrlForm className="mt-8" />
       </div>
 
-      {/* The place: one blue field. The window stands in it and runs off its bottom edge. */}
-      <div className={`${wrap} mt-[clamp(48px,6vw,80px)]`}>
-        <div className="relative h-[clamp(520px,52vw,640px)] overflow-hidden rounded-[32px] bg-[#2A48F0] px-[clamp(12px,4vw,56px)] pt-[clamp(28px,4vw,56px)]">
-          <div className="relative mx-auto max-w-[1000px]">
-            <TimelineWindow />
-          </div>
+      {/* The place: one blue field, and the window stands in it. */}
+      <div className={`${wrap} mt-[clamp(40px,5vw,64px)]`}>
+        <div className="rounded-[32px] bg-[#2A48F0] p-[clamp(10px,3vw,40px)]">
+          <HeroStage />
+          <p className="px-2 pt-5 pb-1 text-center text-[14px] text-white/80">
+            Left: {LINEAR_SAMPLE.site}&apos;s page load, rebuilt from nothing but what MotionLens measured. Right: the
+            measurement, playing in step.
+          </p>
         </div>
-        <p className="mt-4 text-center text-[13px] text-[#8a9096]">
-          Real output: {LINEAR_SAMPLE.site}&apos;s home page loading, read from the running page. Press Replay to watch it at
-          its real speed.
-        </p>
       </div>
     </section>
   );
