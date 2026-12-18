@@ -8,6 +8,7 @@ import { analyze, getDuration, keysFromEnv, type Frame, type Mode } from "@/lib/
 import { classify } from "@/lib/engine/models";
 import { parseMeasured } from "@/lib/engine/measured";
 import { FFMPEG } from "@/lib/ffmpeg";
+import { guestAllowed, GUEST_LIMIT } from "@/lib/rate-limit";
 import { isSafeKey, r2Delete, r2GetBytes, r2Put } from "@/lib/r2";
 import { createClient } from "@/lib/supabase/server";
 
@@ -67,6 +68,9 @@ export async function POST(req: Request) {
     }
     if (!uid) {
       return Response.json({ error: "Please sign in to run an analysis." }, { status: 401 });
+    }
+    if (!guestAllowed(req, "run", !!user?.is_anonymous)) {
+      return Response.json({ error: GUEST_LIMIT }, { status: 429 });
     }
     const sb = supa;
     // Ownership: a client may only analyze clips it uploaded. Set rawKey (the

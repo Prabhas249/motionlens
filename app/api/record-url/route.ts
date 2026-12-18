@@ -2,7 +2,7 @@ import { z } from "zod";
 import { getProfile } from "@/lib/profile";
 import { userIdFromApiKey } from "@/lib/api-key";
 import { r2Put } from "@/lib/r2";
-import { allow } from "@/lib/rate-limit";
+import { allow, guestAllowed, GUEST_LIMIT } from "@/lib/rate-limit";
 import { recordUrl } from "@/lib/record-url";
 import { serverBrowser } from "@/lib/server-browser";
 import { assertPublicUrl, normalizeUrl, UnsafeUrlError } from "@/lib/safe-url";
@@ -36,6 +36,9 @@ export async function POST(req: Request) {
   }
   if ((body.interaction === "hover" || body.interaction === "click") && !body.selector) {
     return Response.json({ error: `Say which element to ${body.interaction}, as a CSS selector.` }, { status: 400 });
+  }
+  if (!guestAllowed(req, "film", !!profile?.guest)) {
+    return Response.json({ error: GUEST_LIMIT }, { status: 429 });
   }
   if (!allow(`record:${uid}`, 20, 60 * 60_000)) {
     return Response.json({ error: "That's a lot of pages in an hour. Try again a little later." }, { status: 429 });

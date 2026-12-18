@@ -186,7 +186,7 @@ export function MeasureComposer({
         <h1 className="text-balance text-[28px] font-medium leading-[1.1] tracking-[-0.03em]">What should we measure?</h1>
         <p className="mt-2 max-w-[52ch] text-pretty text-[15px] leading-[1.55] text-muted-foreground">
           Paste a page and we film it while reading the real durations, easings and delays from the running code.
-          Or drop a screen recording of anything.
+          Or drop a screen recording of anything. No account needed.
         </p>
 
         {/* One field: a link, or the dropped file in its place. */}

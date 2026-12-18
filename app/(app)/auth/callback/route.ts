@@ -15,5 +15,9 @@ export async function GET(request: Request) {
     }
   }
 
+  // A guest tried to attach a Google account that already has its own MotionLens account.
+  if (searchParams.get("error_code") === "identity_already_exists") {
+    return NextResponse.redirect(`${origin}/login?existing=1`);
+  }
   return NextResponse.redirect(`${origin}/login?error=auth`);
 }
