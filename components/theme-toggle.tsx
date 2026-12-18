@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { MoonIcon, SunIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
@@ -10,15 +11,20 @@ import { setThemeWithoutTransition } from "@/lib/theme-switch";
 const iconBase =
   "size-4 transition-[transform,opacity,filter] duration-[200ms] ease-[cubic-bezier(0.2,0,0,1)]";
 
+const noop = () => () => {};
+
 export function ThemeToggle({ className }: { className?: string }) {
   const { resolvedTheme, setTheme } = useTheme();
   const next = resolvedTheme === "dark" ? "light" : "dark";
+  // The server can't know the theme: name the button neutrally until hydrated.
+  const hydrated = useSyncExternalStore(noop, () => true, () => false);
+  const label = hydrated ? `Switch to ${next} mode` : "Switch theme";
 
   return (
     <Button
       type="button"
-      aria-label={`Switch to ${next} mode`}
-      title={`Switch to ${next} mode`}
+      aria-label={label}
+      title={label}
       size="icon-sm"
       variant="outline"
       className={className}

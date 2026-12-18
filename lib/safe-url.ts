@@ -8,6 +8,12 @@ import { isIP } from "node:net";
 
 export class UnsafeUrlError extends Error {}
 
+/** People paste "linear.app"; a browser needs the scheme. */
+export function normalizeUrl(raw: string): string {
+  const s = raw.trim();
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
+}
+
 function ipv4IsPrivate(ip: string): boolean {
   const [a, b] = ip.split(".").map(Number);
   return (
