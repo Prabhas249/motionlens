@@ -114,15 +114,32 @@ export default function ApiReferencePage() {
 
             <Section title="analyze_clip">
                 <p>
-                    Analyzes a video you have already put online. Use the local package to
-                    analyze a file on disk.
+                    Analyzes a video from a link, or a file on your machine that you uploaded
+                    with <code>upload_clip</code>. Give one of the two.
                 </p>
                 <div className={box}>
-                    <Param name="video_url" type="string" required>
+                    <Param name="video_url" type="string">
                         A direct https link to the file (mp4, mov or webm), not a page.
+                    </Param>
+                    <Param name="clip_key" type="string">
+                        The key <code>upload_clip</code> returned, once its upload command has run.
                     </Param>
                     <Param name="mode / context" type="—">
                         Same as <code>analyze_url</code>.
+                    </Param>
+                </div>
+            </Section>
+
+            <Section title="upload_clip">
+                <p>
+                    Returns a one-time upload link for a video on your machine (mp4, mov, webm or
+                    m4v, up to 80 MB), a <code>curl</code> command that uploads it, and the{" "}
+                    <code>clip_key</code> to pass to <code>analyze_clip</code>. The link works for 15
+                    minutes. Free.
+                </p>
+                <div className={box}>
+                    <Param name="file_name" type="string" required>
+                        The file&apos;s name, e.g. <code>hover.mp4</code>.
                     </Param>
                 </div>
             </Section>
@@ -202,7 +219,7 @@ curl -sN -X POST $API/analyze \\
 
             <Section title="Limits">
                 <p>
-                    <code>analyze_clip</code> downloads files up to 80 MB. Need more throughput? Write to{" "}
+                    <code>analyze_clip</code> takes files up to 80 MB. Need more throughput? Write to{" "}
                     <a href="mailto:support@motionlens.dev" className={link}>
                         support@motionlens.dev
                     </a>

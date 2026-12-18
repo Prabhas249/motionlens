@@ -7,7 +7,7 @@ Key facts:
 - Modes: Standard (2 credits — blueprint + annotated storyboard, clips ≤30s) and Precision (3 credits — multi-pass verification, clips ≤10s). Failed runs auto-refund. Code export is free.
 - Pricing: Free $0 (5 credits) · Pro $9/mo (150 credits) · Studio $19/mo (300 credits)
 - MCP server (hosted, nothing to install): https://motionlens.dev/api/mcp — streamable HTTP, Bearer API key auth. Install: `claude mcp add --transport http motionlens https://motionlens.dev/api/mcp --header "Authorization: Bearer YOUR_API_KEY"`
-- MCP tools: analyze_url (records a live website headlessly with real frame timing; auto-playing motion only), analyze_clip (direct mp4/mov/webm URL), get_analysis, list_analyses (free reads)
+- MCP tools: analyze_url (records a live website headlessly with real frame timing; auto-playing motion only), analyze_clip (direct mp4/mov/webm URL, or a local file uploaded with upload_clip), upload_clip (free, one-time upload command), get_analysis, list_analyses (free reads)
 - Engine honesty: blueprints declare "blind spots" (e.g. exact spring constants) instead of hallucinating values; per-motion confidence flags inferred details.
 
 ## Docs

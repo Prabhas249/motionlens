@@ -52,6 +52,14 @@ export async function r2GetBytes(key: string): Promise<Buffer | null> {
   return Buffer.from(await res.arrayBuffer());
 }
 
+// Size of an object in bytes, or null when there's no such object. Reads only the headers.
+export async function r2Size(key: string): Promise<number | null> {
+  const res = await r2.fetch(objUrl(key), { method: "HEAD" });
+  if (!res.ok) return null;
+  const size = Number(res.headers.get("content-length"));
+  return Number.isFinite(size) ? size : null;
+}
+
 // Server-side upload of the compressed clip we keep for replay.
 // NOT via fetch: Vercel's runtime streams multi-MB fetch bodies as
 // Transfer-Encoding: chunked with no Content-Length, and R2 rejects that with

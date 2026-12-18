@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { userIdFromApiKey, adminClient } from "@/lib/api-key";
-import { r2Put } from "@/lib/r2";
+import { isSafeKey, presignPut, r2Put, r2Size } from "@/lib/r2";
 import type { MeasuredMotion } from "@/lib/engine/types";
 import { recordUrl, type Recording } from "@/lib/record-url";
 import { serverBrowser } from "@/lib/server-browser";
@@ -54,6 +54,17 @@ async function stageAndAnalyze(
   if (!(await r2Put(clipKey, buf, ctype))) {
     return text("Couldn't stage the clip — please try again.");
   }
+  return analyzeKey(auth, clipKey, mode, context, measured);
+}
+
+// Runs the real pipeline on a clip already in R2 under the caller's prefix.
+async function analyzeKey(
+  auth: Auth,
+  clipKey: string,
+  mode: string | undefined,
+  context: string | undefined,
+  measured: MeasuredMotion[] = [],
+) {
   const form = new FormData();
   form.set("clipKey", clipKey);
   form.set("mode", mode || "standard"); // the API maps non-precision to the standard (annotated) pipeline
@@ -93,18 +104,59 @@ async function stageAndAnalyze(
 const handler = createMcpHandler(
   (server) => {
     server.tool(
-      "analyze_clip",
-      "Analyze a UI animation from a direct video URL (mp4/mov/webm, ≤30s standard, ≤10s precision) into a Motion Blueprint — exact timings, easings, transforms and an agent-ready prompt for recreating the animation. Spends the user's MotionLens credits (standard 2 / precision 3). Takes 1–3 minutes.",
+      "upload_clip",
+      "Get a one-time upload link for a video file on the user's machine (mp4/mov/webm/m4v, up to 80MB). Run the returned curl command in a terminal, then call analyze_clip with the returned clip_key. Free; the link works for 15 minutes.",
       {
-        video_url: z.string().url().describe("Direct https URL of the clip (a file URL, not a page)."),
+        file_name: z.string().max(200).describe("The file's name, e.g. hover.mp4, so the clip keeps its type."),
+      },
+      async ({ file_name }, extra) => {
+        const auth = authOf(extra);
+        if (!auth.userId) return text("Not authorized.");
+        const ext = file_name.match(/\.(mp4|mov|webm|m4v)$/i)?.[1]?.toLowerCase();
+        if (!ext) return text("Only mp4, mov, webm and m4v files can be analyzed.");
+        const ctype = Object.keys(EXT_BY_TYPE).find((t) => EXT_BY_TYPE[t] === ext) || "video/mp4";
+        const clipKey = `${auth.userId}/raw/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+        const url = await presignPut(clipKey, 900);
+        const quote = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`;
+        return text({
+          clip_key: clipKey,
+          upload_command: `curl -sSf -X PUT -H ${quote(`Content-Type: ${ctype}`)} --upload-file <path-to-${file_name}> ${quote(url)}`,
+          next: "Replace <path-to-…> with the file's path, run the command, then call analyze_clip with this clip_key.",
+        });
+      },
+    );
+
+    server.tool(
+      "analyze_clip",
+      "Analyze a UI animation clip (mp4/mov/webm, ≤30s standard, ≤10s precision) into a Motion Blueprint — exact timings, easings, transforms and an agent-ready prompt for recreating the animation. Give either `video_url` (a direct file URL) or `clip_key` (a clip on this machine, uploaded with upload_clip first). Spends the user's MotionLens credits (standard 2 / precision 3). Takes 1–3 minutes.",
+      {
+        video_url: z.string().url().optional().describe("Direct https URL of the clip (a file URL, not a page)."),
+        clip_key: z.string().max(512).optional().describe("The clip_key upload_clip returned, after its curl command has run."),
         mode: z.enum(["standard", "precision"]).optional()
           .describe("standard = blueprint + storyboard (default) · precision = deepest multi-pass, ≤10s clips"),
         context: z.string().max(500).optional()
           .describe("Optional focus, e.g. 'focus on the card hover, ignore the cursor'."),
       },
-      async ({ video_url, mode, context }, extra) => {
+      async ({ video_url, clip_key, mode, context }, extra) => {
         const auth = authOf(extra);
         if (!auth.userId) return text("Not authorized.");
+        if (!video_url === !clip_key) {
+          return text("Give exactly one of `video_url` or `clip_key`. For a file on this machine, call upload_clip first.");
+        }
+        if (clip_key) {
+          // A key can only name a clip in the caller's own folder.
+          if (!clip_key.startsWith(`${auth.userId}/`) || !isSafeKey(clip_key)) {
+            return text("That clip_key isn't one of yours. Call upload_clip to get a new one.");
+          }
+          const size = await r2Size(clip_key);
+          if (size === null) {
+            return text("No clip has been uploaded to that clip_key yet. Run the curl command upload_clip returned (it works for 15 minutes), then call analyze_clip again.");
+          }
+          if (size > MAX_CLIP_BYTES) return text("Clip is over 80MB — trim or compress it first.");
+          if (size < 1024) return text("The uploaded file is too small to be a video. Check the path in the curl command.");
+          return analyzeKey(auth, clip_key, mode, context);
+        }
+        if (!video_url) return text("Give `video_url` or `clip_key`.");
 
         // Pull the clip server-side (the user's agent only has a URL).
         let clip: Response;

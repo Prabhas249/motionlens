@@ -32,8 +32,13 @@ const TOOLS = [
   },
   {
     name: "analyze_clip",
-    what: "Direct video URL → full Motion Blueprint, saved to your History",
+    what: "Video URL, or a file uploaded with upload_clip → full Motion Blueprint, saved to your History",
     cost: "2–3 credits",
+  },
+  {
+    name: "upload_clip",
+    what: "One-time upload command for a video on your machine; pass its clip_key to analyze_clip",
+    cost: "free",
   },
   {
     name: "get_analysis",
@@ -366,8 +371,8 @@ export function McpView() {
               </li>
               <li>
                 <b className="text-foreground">URL recording:</b> analyze_url captures
-                auto-playing motion (load choreography, marquees, loops) at 1440×900.
-                Hover/click interactions need a manual recording + analyze_clip.
+                load, scroll, hover and click motion at 1440×900 (or 390×844 on mobile).
+                A recording of your own goes through upload_clip + analyze_clip.
               </li>
               <li>
                 <b className="text-foreground">History:</b> MCP runs land in your sidebar History —
