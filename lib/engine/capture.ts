@@ -253,17 +253,28 @@ export function summarize(raw: RawCapture, clipStartEpochMs: number, clipMs: num
   // A one-shot that began before the clip did belongs to something else (the entrance, when filming a hover).
   const inClip = (r: Row) => r.start_ms < clipMs && (r.iterations === "infinite" || r.start_ms >= -100);
 
-  // Siblings doing the same thing one after another are one staggered motion.
-  const groups = new Map<string, Row[]>();
-  for (const r of rows.filter(inClip)) {
+  // Siblings doing the same thing one after another are one staggered motion. Siblings numbered
+  // apart (#item-8, #item-9) are siblings too.
+  const clusters = new Map<string, Row[]>();
+  for (const r of foldSides(rows.filter(inClip))) {
     const round = r.source === "js-style" ? Math.round(r.duration_ms / 50) : r.duration_ms;
-    const key = [r.group, r.source, r.property, r.from, r.to, round, r.easing, r.iterations].join("|");
-    groups.set(key, [...(groups.get(key) ?? []), r]);
+    const key = [siblingKey(r.group), r.source, r.property, r.from, round, r.easing, r.iterations].join("|");
+    clusters.set(key, [...(clusters.get(key) ?? []), r]);
   }
-  return [...groups.values()]
-    .map((g): MeasuredMotion => {
+  // Within a cluster, each end value is its own motion; but many siblings each landing on a different
+  // number (a scatter fading to random opacities) are one motion with a range.
+  const groups: { rows: Row[]; to?: string }[] = [];
+  for (const c of clusters.values()) {
+    const ends = [...new Set(c.map((r) => r.to))];
+    const range = ends.length >= 3 ? spread(ends) : null;
+    if (range) groups.push({ rows: c, to: range });
+    else for (const end of ends) groups.push({ rows: c.filter((r) => r.to === end) });
+  }
+  return groups
+    .map(({ rows: g, to }): MeasuredMotion => {
       g.sort((a, b) => a.start_ms - b.start_ms);
-      const { group: _group, delay: _delay, ...first } = g[0];
+      const { group: _group, delay: _delay, ...head } = g[0];
+      const first = to ? { ...head, to } : head;
       if (g.length === 1) return first;
       const last = g[g.length - 1];
       // Siblings the browser began within a frame or two of each other were started together, and any
@@ -276,4 +287,44 @@ export function summarize(raw: RawCapture, clipStartEpochMs: number, clipMs: num
     })
     .sort((a, b) => a.start_ms - b.start_ms)
     .slice(0, 40);
+}
+
+/** "a#item-8.dot" and "a#item-9.dot" are siblings; "h1" and "h2" are not, so the tag keeps its digits. */
+const siblingKey = (group: string) => group.replace(/^([a-z][a-z0-9-]*)(.*)$/i, (_, tag: string, rest: string) => tag + rest.replace(/\d+/g, "N"));
+
+const SIDES: [string, string[]][] = [
+  ["padding", ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]],
+  ["margin", ["marginTop", "marginRight", "marginBottom", "marginLeft"]],
+  ["borderColor", ["borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"]],
+  ["borderWidth", ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"]],
+  ["borderStyle", ["borderTopStyle", "borderRightStyle", "borderBottomStyle", "borderLeftStyle"]],
+  ["borderRadius", ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"]],
+  ["inset", ["top", "right", "bottom", "left"]],
+];
+
+/** Four sides of one element changing identically, at the same moment, are one shorthand row. */
+function foldSides<R extends MeasuredMotion & { group: string }>(rows: R[]): R[] {
+  const out = [...rows];
+  const at = (r: R) => [r.element, r.source, r.start_ms, r.duration_ms, r.easing, r.iterations, r.from, r.to].join("|");
+  for (const [short, longs] of SIDES) {
+    const bySpot = new Map<string, R[]>();
+    for (const r of out) if (longs.includes(r.property)) bySpot.set(at(r), [...(bySpot.get(at(r)) ?? []), r]);
+    for (const same of bySpot.values()) {
+      if (!longs.every((l) => same.some((r) => r.property === l))) continue;
+      const keep = same.find((r) => r.property === longs[0])!;
+      for (const r of same) if (r !== keep) out.splice(out.indexOf(r), 1);
+      out[out.indexOf(keep)] = { ...keep, property: short };
+    }
+  }
+  return out;
+}
+
+/** "0.12–0.34" when every value is a number in one unit, else null. */
+function spread(values: string[]): string | null {
+  const parsed = values.map((v) => v.trim().match(/^(-?\d*\.?\d+)([a-z%]*)$/));
+  if (parsed.some((m) => !m) || new Set(parsed.map((m) => m![2])).size !== 1) return null;
+  const nums = parsed.map((m) => parseFloat(m![1]));
+  const unit = parsed[0]![2];
+  const fmt = (n: number) => `${Math.round(n * 100) / 100}${unit}`;
+  return `${fmt(Math.min(...nums))}–${fmt(Math.max(...nums))}`;
 }
