@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FloatingPaths } from "@/components/floating-paths";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ChevronLeftIcon } from "lucide-react";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 
 export function AuthPage() {
@@ -51,7 +52,7 @@ export function AuthPage() {
 					<div className="absolute top-0 right-0 h-320 w-60 rounded-full bg-[radial-gradient(50%_50%_at_50%_50%,--theme(--color-foreground/.04)_0,--theme(--color-foreground/.01)_80%,transparent_100%)] [translate:5%_-50%]" />
 					<div className="absolute top-0 right-0 h-320 w-60 -translate-y-87.5 rounded-full bg-[radial-gradient(50%_50%_at_50%_50%,--theme(--color-foreground/.04)_0,--theme(--color-foreground/.01)_80%,transparent_100%)]" />
 				</div>
-				<Button className="absolute top-7 left-5" variant="ghost" render={<a href="/" />} nativeButton={false}><ChevronLeftIcon data-icon="inline-start" />Home</Button>
+				<Button className="absolute top-7 left-5" variant="ghost" render={<Link href="/" />} nativeButton={false}><ChevronLeftIcon data-icon="inline-start" />Home</Button>
 				<ThemeToggle className="absolute top-7 right-5" />
 
 				<div className="mx-auto space-y-5 sm:w-sm">

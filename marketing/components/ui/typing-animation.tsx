@@ -22,6 +22,20 @@ interface TypingAnimationProps extends MotionProps {
   cursorStyle?: "line" | "block" | "underscore"
 }
 
+// One motion component per element type, made once: a new one each render would remount
+// the text on every letter typed.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the element type varies with `as`
+type AnyMotion = React.ComponentType<any>
+const motionComponents = new Map<React.ElementType, AnyMotion>()
+function motionFor(tag: React.ElementType): AnyMotion {
+  let made = motionComponents.get(tag)
+  if (!made) {
+    made = motion.create(tag, { forwardMotionProps: true })
+    motionComponents.set(tag, made)
+  }
+  return made
+}
+
 export function TypingAnimation({
   children,
   words,
@@ -39,9 +53,7 @@ export function TypingAnimation({
   cursorStyle = "line",
   ...props
 }: TypingAnimationProps) {
-  const MotionComponent = motion.create(Component, {
-    forwardMotionProps: true,
-  })
+  const MotionComponent = motionFor(Component)
 
   const [displayedText, setDisplayedText] = useState<string>("")
   const [currentWordIndex, setCurrentWordIndex] = useState(0)

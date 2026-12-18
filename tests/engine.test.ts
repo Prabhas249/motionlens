@@ -35,6 +35,7 @@ test("model names pick the provider and its key", () => {
 });
 
 test("schemas become strict JSON Schema at every level", () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- walking an arbitrary schema
   const s = toJsonSchema(BLUEPRINT_SCHEMA) as any;
   const item = s.properties.motion.items;
   assert.equal(s.type, "object");
@@ -60,6 +61,7 @@ test("a video becomes labelled frames for models that can't watch one", async ()
 });
 
 test("OpenAI-compatible calls send images and a strict schema, and read usage back", async () => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- whatever the client sent
   let body: any;
   const server = createServer((req, res) => {
     let raw = "";
