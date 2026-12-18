@@ -53,7 +53,9 @@ export function toMarkdown(bp: Blueprint, frames: ExportFrame[] = [], code: Reco
   if (frames.length) {
     const lines = frames.map((f, i) => {
       const captions = (f.annotations ?? []).map((a) => a.label).filter(Boolean).join("; ") || f.label || `Moment ${i + 1}`;
-      return `${i + 1}. ${f.t === undefined ? "" : `**${f.t.toFixed(2)}s** `}${captions}`;
+      const next = frames[i + 1]?.t;
+      const time = f.t === undefined ? "" : `**${f.t.toFixed(2)}s**${next === undefined ? "" : ` (next in ${ms((next - f.t) * 1000)})`} `;
+      return `${i + 1}. ${time}${captions}`;
     });
     out.push("## Storyboard", lines.join("\n"));
   }
