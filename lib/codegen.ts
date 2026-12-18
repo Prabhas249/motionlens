@@ -45,6 +45,8 @@ export async function generateCode(input: {
   framework: Framework;
   frames?: string[];
   refine?: boolean;
+  /** Cancels the model calls, e.g. when the browser stopped waiting. */
+  signal?: AbortSignal;
 }) {
   const { blueprint, framework } = input;
   const client = createClient(input.keys);
@@ -57,7 +59,7 @@ export async function generateCode(input: {
     : "";
 
   const ask = async (prompt: string, budgetMs?: number) =>
-    stripFences(await client.askText([{ type: "text", text: prompt }, ...images], { budgetMs }));
+    stripFences(await client.askText([{ type: "text", text: prompt }, ...images], { budgetMs, signal: input.signal }));
 
   const draftCode = await ask(
     `You are MotionLens's code compiler. Turn a structured Motion Blueprint into a faithful, runnable ` +

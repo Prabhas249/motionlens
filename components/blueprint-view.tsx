@@ -81,6 +81,9 @@ export function BlueprintView({
   // switched framework or opened another analysis mid-generation) can't write
   // interleaved code into the view or pollute the cache of the newer analysis.
   const genSeqRef = React.useRef(0);
+  // Cancels the request a newer one replaced, so the server stops generating code nobody will see.
+  const genAbortRef = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => genAbortRef.current?.abort(), []);
 
   React.useEffect(() => {
     if (!lightbox) return;
@@ -95,6 +98,8 @@ export function BlueprintView({
   async function genCode(fw?: string, again = false) {
     if (!bp) return;
     const seq = ++genSeqRef.current;
+    genAbortRef.current?.abort();
+    const ctrl = (genAbortRef.current = new AbortController());
     const live = () => genSeqRef.current === seq; // am I still the latest request?
     const useFw = fw ?? framework;
     // Already have this framework's code? Show it instantly — no regeneration.
@@ -118,6 +123,7 @@ export function BlueprintView({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ blueprint: bp, framework: useFw, frames: frames.map((f) => f.img) }),
+        signal: ctrl.signal,
       });
       if (!live()) {
         res.body?.cancel().catch(() => {});
@@ -172,6 +178,7 @@ export function BlueprintView({
       void genCode();
     } else {
       genSeqRef.current++; // invalidate any in-flight generation
+      genAbortRef.current?.abort();
       codeCacheRef.current = {};
       setCode("");
       setCodeError("");
