@@ -4,7 +4,7 @@ import { userIdFromApiKey } from "@/lib/api-key";
 import { browserGuest, isBrowserGuest } from "@/lib/browser-guest";
 import { r2Put } from "@/lib/r2";
 import { allow, guestAllowed, GUEST_LIMIT } from "@/lib/rate-limit";
-import { recordUrl } from "@/lib/record-url";
+import { RecordError, recordUrl, type RecordStage } from "@/lib/record-url";
 import { serverBrowser } from "@/lib/server-browser";
 import { assertPublicUrl, normalizeUrl, UnsafeUrlError } from "@/lib/safe-url";
 
@@ -21,6 +21,16 @@ const Body = z.object({
   viewport: z.enum(["desktop", "mobile"]).default("desktop"),
   seconds: z.number().int().min(3).max(30).default(8),
 });
+
+// What a person can do about each failure. `stage` is also returned, so a failure can be traced.
+const FAILED: Record<RecordStage | "unknown", string> = {
+  launch: "Our recorder couldn't start. Please try again in a minute.",
+  load: "The page didn't load in time. Check the address and try again.",
+  element: "Couldn't find that element on the page.",
+  still: "Nothing moved on that page while we filmed it. Try Scroll, or a page with an entrance animation.",
+  encode: "Couldn't put the film together. Please try again.",
+  unknown: "The page couldn't be filmed. Please try again.",
+};
 
 const MAX_SHOT = 2 * 1024 * 1024; // the final frame rides back as a data URL; keep the response small
 
@@ -56,20 +66,20 @@ export async function POST(req: Request) {
 
   let rec;
   try {
+    const browser = await serverBrowser().catch((e) => {
+      throw new RecordError("launch", e);
+    });
     rec = await recordUrl(url, {
-      browser: await serverBrowser(),
+      browser,
       seconds: body.seconds,
       interaction: body.interaction,
       selector: body.selector,
       mobile: body.viewport === "mobile",
     });
   } catch (e) {
-    const why = e instanceof Error ? e.message : "";
-    console.error("[record-url] failed:", url, why);
-    return Response.json(
-      { error: /selector|element/i.test(why) ? "Couldn't find that element on the page." : "The page didn't load in time. Check the address and try again." },
-      { status: 502 },
-    );
+    const stage = e instanceof RecordError ? e.stage : "unknown";
+    console.error(`[record-url] failed at ${stage}:`, url, e instanceof Error ? e.message : e);
+    return Response.json({ error: FAILED[stage], stage }, { status: 502 });
   }
 
   const clipKey = `${uid}/raw/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.mp4`;
