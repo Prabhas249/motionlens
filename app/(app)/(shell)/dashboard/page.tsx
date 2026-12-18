@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 
 import { EMPTY_DRAFT, MeasureComposer, type Draft } from "@/components/measure-composer"
 import { RunStatus, type Step } from "@/components/run-status"
+import { MeasuredTable } from "@/components/measured-table"
+import { toMarkdown } from "@/lib/blueprint-export"
 import type { MeasuredMotion } from "@/lib/engine/types"
 import { getLocal, isLocalId, newLocalId, putLocal } from "@/lib/local-history"
 import {
@@ -47,6 +49,9 @@ export default function Page() {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
   // What the current run is working on, for the status screen.
   const [run, setRun] = useState<{ kind: "url" | "file"; name: string; measured?: number; seconds?: number } | null>(null)
+  // Exact timings from the page arrive with the film, long before the blueprint: show them at once.
+  const [liveMeasured, setLiveMeasured] = useState<MeasuredMotion[]>([])
+  const [copiedTimings, setCopiedTimings] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState("")
   const [storyboardLoading, setStoryboardLoading] = useState(false)
@@ -189,6 +194,8 @@ export default function Page() {
     setStoryboardLoading(false)
     setViewMode(mode)
     setRun({ kind: "url", name: host, seconds })
+    setLiveMeasured([])
+    setCopiedTimings(false)
     setPhase("recording")
     try {
       const r = await fetch("/api/record-url", {
@@ -207,6 +214,7 @@ export default function Page() {
       if (!r.ok || !data.clipKey) throw new Error(data.error || "The page couldn't be filmed. Please try again.")
       const measured = (Array.isArray(data.measured) ? data.measured : []) as MeasuredMotion[]
       setRun({ kind: "url", name: host, seconds, measured: measured.length })
+      setLiveMeasured(measured)
       let shot: File | null = null
       if (typeof data.screenshot === "string") {
         const blob = await (await fetch(data.screenshot)).blob()
@@ -453,11 +461,40 @@ export default function Page() {
     return (
       <div className="flex h-[calc(100dvh-6rem)] md:h-[calc(100dvh-7rem)]">
         <main className="min-w-0 flex-1 overflow-hidden rounded-xl border bg-card">
-          {busy && run ? (
+          {busy && run && run.kind === "url" && liveMeasured.length > 0 ? (
+            <div className="h-full overflow-y-auto">
+              <RunStatus
+                compact
+                title={`Measuring ${run.name}`}
+                steps={steps()}
+                note={`The blueprint and storyboard usually take ${viewMode === "precision" ? "two to five" : "one to four"} minutes. The exact timings are ready now.`}
+              />
+              <section className="mx-auto w-full max-w-[928px] px-6 pb-10">
+                <div className="mb-3 flex items-end justify-between gap-4">
+                  <div>
+                    <h3 className="text-[15px] font-medium">Measured from the page</h3>
+                    <p className="text-[13px] text-muted-foreground">Exact: read from the running code while it played.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(toMarkdown({ summary: `Motion on ${run.name}`, measured: liveMeasured }))
+                        .then(() => setCopiedTimings(true), () => {})
+                    }}
+                    className="h-7 shrink-0 rounded-md border px-2.5 text-[12px] font-medium transition-colors hover:bg-muted active:scale-[0.97]"
+                  >
+                    {copiedTimings ? "Copied" : "Copy timings"}
+                  </button>
+                </div>
+                <MeasuredTable rows={liveMeasured} />
+              </section>
+            </div>
+          ) : busy && run ? (
             <RunStatus
               title={run.kind === "url" ? `Measuring ${run.name}` : `Analyzing ${run.name}`}
               steps={steps()}
-              note={viewMode === "precision" ? "Precision makes several passes, so it takes a minute or two." : "This usually takes under a minute."}
+              note={`This usually takes ${viewMode === "precision" ? "two to five" : "one to four"} minutes.`}
             />
           ) : opening ? null : (
             composer
