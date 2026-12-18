@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, ChevronDown } from "lucide-react";
 import { cn } from "@marketing/lib/utils";
+import { CodePreview } from "@/components/code-preview";
 import type { Showcase } from "@/lib/showcase";
 
 type Frame = { img: string; label?: string; annotations?: { label?: string }[] };
@@ -237,6 +238,7 @@ export function ShowcaseView({ showcase }: { showcase: Showcase }) {
                 {copiedCode ? "Copied" : "Copy code"}
               </button>
             </div>
+            {tab === "Code" && <CodePreview code={s.code[fw]} poster={frames?.[0]?.img} />}
             <div className="relative">
               <pre
                 className={cn(
