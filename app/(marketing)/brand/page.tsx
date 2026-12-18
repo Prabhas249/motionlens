@@ -1,15 +1,21 @@
 import type { Metadata } from "next";
 import { BrandMark } from "@/components/brand-mark";
-import { BRAND, FRAME_X } from "@/lib/brand";
+import { BRAND, MARK_BOX, TRAIL } from "@/lib/brand";
 import { CopyColor } from "./copy-color";
 
 export const metadata: Metadata = {
   title: "Brand kit",
-  description: "The MotionLens mark, colours, type and files. Four frames of one dot easing to a stop.",
+  description: "The MotionLens mark, colours, type and files. Motion, caught in a lens.",
   alternates: { canonical: "/brand" },
 };
 
-const gaps = FRAME_X.slice(1).map((x, i) => x - FRAME_X[i]); // 20, 12, 4
+// Where each part's label sits, as a share of the mark's width.
+const at = (x: number) => `${(x / MARK_BOX.w) * 100}%`;
+const parts = [
+  { x: TRAIL[0].x + TRAIL[0].w / 2, top: "Fast", bottom: "smeared" },
+  { x: TRAIL[1].x + TRAIL[1].w / 2, top: "Slowing", bottom: "shorter" },
+  { x: 46, top: "At rest", bottom: "measured" },
+];
 
 const grounds = [
   { bg: BRAND.paper, fg: BRAND.ink, label: "Ink on paper" },
@@ -44,9 +50,9 @@ const say = "mt-4 max-w-[52ch] text-pretty text-[17px] leading-[1.55] text-[#5d6
 export default function BrandPage() {
   return (
     <main className="ml-[calc(50%-50vw)] w-screen bg-white pb-32 text-[#0B0B0C] [color-scheme:light]">
-      {/* The trail runs off the page, so the first thing you see is motion, not a sticker. */}
+      {/* The lens fills the right of the field, so the first thing you see is the mark at full scale, not a sticker. */}
       <section className="relative h-[min(92svh,820px)] min-h-[520px] overflow-hidden bg-[#2A48F0]">
-        <BrandMark className="absolute top-[46%] left-[38%] w-[86vw] max-w-none -translate-y-1/2 text-white" />
+        <BrandMark className="absolute top-[42%] right-[-6vw] w-[min(86vw,1180px)] max-w-none -translate-y-1/2 text-white" />
         <h1 className={`${wrap} absolute inset-x-0 bottom-12 text-[clamp(48px,8vw,120px)] font-medium leading-[0.95] tracking-[-0.055em]`}>
           Brand kit
         </h1>
@@ -55,33 +61,24 @@ export default function BrandPage() {
       <div className={wrap}>
         <section className="grid items-center gap-12 pt-[clamp(80px,10vw,150px)] md:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <h2 className={h2}>Four frames, one dot</h2>
+            <h2 className={h2}>Motion, caught in a lens</h2>
             <p className={say}>
-              One dot, filmed four times at equal moments as it eases to a stop. The gaps shrink from{" "}
-              {gaps.join(" to ")} because it slows down. That change in spacing is what MotionLens reads off
-              every animation.
+              Read it left to right as one moving point. Fast, it smears into a long dash. Slowing, the dash gets
+              shorter. Then it comes to rest inside the lens, where MotionLens measures it.
             </p>
           </div>
-          <figure className="relative mx-auto w-full max-w-[560px] pt-10 pb-16">
+          <figure className="relative mx-auto w-full max-w-[560px] py-12">
             <BrandMark className="w-full text-[#2A48F0]" />
-            <div aria-hidden className="absolute inset-x-0 top-0 font-mono text-[12px] tabular-nums text-[#8a9096]">
-              {FRAME_X.map((x, i) => (
-                <span key={i} className="absolute -translate-x-1/2" style={{ left: `${((x + 10) / 56) * 100}%` }}>
-                  {Math.round((i / (FRAME_X.length - 1)) * 100)}ms
+            {parts.map((p) => (
+              <div key={p.top} aria-hidden>
+                <span className="absolute top-0 -translate-x-1/2 text-[13px] font-medium" style={{ left: at(p.x) }}>
+                  {p.top}
                 </span>
-              ))}
-            </div>
-            <figcaption className="absolute inset-x-0 bottom-0 font-mono text-[12px] tabular-nums text-[#0B0B0C]">
-              {gaps.map((g, i) => (
-                <span
-                  key={i}
-                  className="absolute -translate-x-1/2"
-                  style={{ left: `${((FRAME_X[i] + FRAME_X[i + 1]) / 2 + 10) / 56 * 100}%` }}
-                >
-                  {g}
+                <span className="absolute bottom-0 -translate-x-1/2 font-mono text-[12px] text-[#8a9096]" style={{ left: at(p.x) }}>
+                  {p.bottom}
                 </span>
-              ))}
-            </figcaption>
+              </div>
+            ))}
           </figure>
         </section>
 
@@ -91,17 +88,17 @@ export default function BrandPage() {
           <div className="mt-11 grid gap-3.5 md:grid-cols-[1.4fr_1fr]">
             <div className="grid min-h-[300px] place-items-center overflow-hidden rounded-[26px] bg-[#F4F3EF]">
               <span className="inline-flex items-center gap-[0.32em] text-[clamp(40px,6vw,84px)] font-medium tracking-[-0.045em]">
-                <BrandMark className="w-[1.15em]" />
+                <BrandMark className="w-[1.35em]" />
                 MotionLens
               </span>
             </div>
             <div className="relative grid min-h-[300px] place-items-center rounded-[26px] bg-[#F4F3EF]">
               <div className="flex items-end gap-8">
-                {[64, 32, 20, 14].map((s) => (
+                {[72, 40, 24, 18].map((s) => (
                   <BrandMark key={s} style={{ width: s }} />
                 ))}
               </div>
-              <small className="absolute bottom-5 left-6 text-[14px] text-[#5d646a]">Holds its shape down to 14 pixels</small>
+              <small className="absolute bottom-5 left-6 text-[14px] text-[#5d646a]">Holds its shape down to 16 pixels</small>
             </div>
           </div>
         </section>
@@ -152,9 +149,10 @@ export default function BrandPage() {
         </section>
 
         <section className="pt-[clamp(80px,10vw,150px)]">
-          <h2 className={h2}>It moves by playing its frames</h2>
+          <h2 className={h2}>It moves the way it reads</h2>
           <p className={say}>
-            The frames light up in turn, oldest first. Use it while an analysis is running. It never spins.
+            The dashes stream in and the dot settles into the lens, once every 1.6 seconds. It is the loading state
+            everywhere in the product. It never spins.
           </p>
           <div className="mt-11 grid gap-3.5 sm:grid-cols-2">
             <div className="grid min-h-[300px] place-items-center rounded-[26px] bg-[#0B0B0C] text-white">
