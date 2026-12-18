@@ -49,7 +49,7 @@ export function AiInput({
             disabled={disabled}
             onClick={() => doSubmit(input)}
             className={cn(
-              "size-8 rounded-md bg-transparent text-foreground transition hover:bg-accent active:scale-97 disabled:opacity-70",
+              "size-8 rounded-md bg-transparent text-foreground transition-[background-color,scale] duration-150 ease-out hover:bg-accent active:scale-[0.96] disabled:opacity-70",
               hasValue && "bg-primary text-primary-foreground hover:bg-primary/90",
             )}
           >

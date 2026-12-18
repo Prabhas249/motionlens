@@ -469,7 +469,7 @@ export default function Page() {
                 steps={steps()}
                 note={`The blueprint and storyboard usually take ${viewMode === "precision" ? "two to five" : "one to four"} minutes. The exact timings are ready now.`}
               />
-              <section className="mx-auto w-full max-w-[928px] px-6 pb-10">
+              <section className="enter mx-auto w-full max-w-[928px] px-6 pb-10">
                 <div className="mb-3 flex items-end justify-between gap-4">
                   <div>
                     <h3 className="text-[15px] font-medium">Measured from the page</h3>
@@ -482,7 +482,7 @@ export default function Page() {
                         .writeText(toMarkdown({ summary: `Motion on ${run.name}`, measured: liveMeasured }))
                         .then(() => setCopiedTimings(true), () => {})
                     }}
-                    className="h-7 shrink-0 rounded-md border px-2.5 text-[12px] font-medium transition-colors hover:bg-muted active:scale-[0.97]"
+                    className="h-7 shrink-0 rounded-md border px-2.5 text-[12px] font-medium transition-[background-color,scale] duration-150 ease-out hover:bg-muted active:scale-[0.96]"
                   >
                     {copiedTimings ? "Copied" : "Copy timings"}
                   </button>

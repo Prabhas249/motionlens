@@ -25,7 +25,7 @@ export const TooltipIconButton = forwardRef<
     <TooltipProvider delay={0}>
       <Tooltip>
         <TooltipTrigger render={<Button variant="ghost" size="icon" {...rest} className={cn(
-                            "aui-button-icon size-6 p-1 active:scale-90",
+                            "aui-button-icon size-6 p-1 transition-[scale] duration-150 ease-out active:scale-[0.96]",
                             className,
                           )} ref={ref} />}><Slot.Slottable>{children}</Slot.Slottable><span className="aui-sr-only sr-only">{tooltip}</span></TooltipTrigger>
         <TooltipContent side={side}>{tooltip}</TooltipContent>

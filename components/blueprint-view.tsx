@@ -227,7 +227,9 @@ export function BlueprintView({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         <div className="mx-auto max-w-3xl space-y-8">
-          <div className="space-y-2">
+          {/* The result arrives after a long wait: summary, then timings, then the
+              storyboard, each a beat apart. Runs once, when the view mounts. */}
+          <div className="enter space-y-2">
             {conf && (
               <span className={cn("inline-block rounded-full border px-2 py-0.5 text-[12px]", conf)}>
                 {bp.confidence!.charAt(0).toUpperCase() + bp.confidence!.slice(1).toLowerCase()} confidence
@@ -240,9 +242,11 @@ export function BlueprintView({
           </div>
 
           {!!bp.measured?.length && (
-            <Section title="Measured from the page" note="Exact: read from the running code while it played.">
-              <MeasuredTable rows={bp.measured} />
-            </Section>
+            <div className="enter" style={{ "--i": 1 } as React.CSSProperties}>
+              <Section title="Measured from the page" note="Exact: read from the running code while it played.">
+                <MeasuredTable rows={bp.measured} />
+              </Section>
+            </div>
           )}
 
           {storyboardLoading && frames.length === 0 && (
@@ -262,6 +266,7 @@ export function BlueprintView({
           )}
 
           {frames.length > 0 && (
+            <div className="enter" style={{ "--i": 2 } as React.CSSProperties}>
             <Section title="Storyboard">
               {(mode === "annotated" || mode === "precision") && (
                 <div className="mb-2 flex items-center gap-2">
@@ -317,6 +322,7 @@ export function BlueprintView({
                 )}
               </div>
             </Section>
+            </div>
           )}
 
           {bp.beats && bp.beats.length > 0 && (
@@ -512,7 +518,7 @@ function CopyButton({ text, className }: { text?: string; className?: string }) 
     <Button
       variant="outline"
       size="sm"
-      className={cn("h-7 gap-1.5 text-xs transition-transform duration-150 ease-out active:scale-[0.96]", className)}
+      className={cn("h-7 gap-1.5 text-xs", className)}
       onClick={() => {
         navigator.clipboard.writeText(text || "");
         setDone(true);
