@@ -27,13 +27,13 @@ export function RunStatus({ title, steps, note, compact = false }: { title: stri
               <span
                 aria-hidden
                 className={cn(
-                  "mt-[3px] grid size-4 shrink-0 place-items-center rounded-full",
+                  "mt-[3px] grid size-4 shrink-0 place-items-center rounded-full transition-[background-color,border-color] duration-150 ease-out",
                   s.state === "done" && "bg-foreground text-background",
                   s.state === "now" && "border-[1.5px] border-primary",
                   s.state === "next" && "border-[1.5px] border-border",
                 )}
               >
-                {s.state === "done" && <Check className="size-2.5" strokeWidth={3} />}
+                {s.state === "done" && <Check className="pop-in size-2.5" strokeWidth={3} />}
                 {s.state === "now" && <span className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />}
               </span>
               <span className={cn("min-w-0 flex-1", s.state === "next" && "text-muted-foreground")}>
