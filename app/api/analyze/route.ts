@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -109,6 +110,46 @@ export async function POST(req: Request) {
       return Response.json({ error: "Invalid clip." }, { status: 403 });
     }
     rawKey = clipKey;
+
+    const context = form.get("context");
+    const focus = typeof context === "string" ? context.trim() : "";
+
+    // Optional sharp still of the end state: exact colors, sizes and layout.
+    const shot = form.get("screenshot");
+    const screenshot =
+      shot instanceof File && shot.size > 0 && shot.size <= MAX_SCREENSHOT_BYTES
+        ? {
+            mimeType: shot.type || "image/png",
+            data: Buffer.from(await shot.arrayBuffer()),
+          }
+        : undefined;
+    // Animations read from the live page (URL analyses only).
+    const measured = parseMeasured(form.get("measured"));
+
+    // Pull the raw clip from R2 (free egress, no size cap).
+    const bytes = await r2GetBytes(clipKey);
+    if (!bytes) {
+      return Response.json(
+        { error: "Couldn't read the uploaded clip — please try again." },
+        { status: 400 },
+      );
+    }
+
+    // The same clip with the same settings gives the same answer, so a repeat run
+    // returns the caller's own earlier analysis and spends nothing. Browser guests
+    // keep their runs in their own browser, so there is nothing here to reuse.
+    const inputHash = hashInputs(bytes, mode, focus, screenshot?.data, measured);
+    if (!browser) {
+      const hit = await cachedAnalysis(sb, uid, inputHash);
+      if (hit) {
+        console.log(`[engine] cache hit analysis=${hit.id} mode=${mode} credits_charged=0`);
+        return ndjson([
+          { type: "blueprint", blueprint: hit.blueprint, mode, analysisId: hit.id, cached: true },
+          { type: "frames", frames: hit.frames },
+        ]);
+      }
+    }
+
     if (!browser) {
       // New users start with 5 credits (see the profiles migration). The RPC
       // atomically deducts `creditCost` and returns what's left, or NULL if short.
@@ -145,30 +186,6 @@ export async function POST(req: Request) {
           /* best effort */
         }
       };
-    }
-    const context = form.get("context");
-    const focus = typeof context === "string" ? context.trim() : "";
-
-    // Optional sharp still of the end state: exact colors, sizes and layout.
-    const shot = form.get("screenshot");
-    const screenshot =
-      shot instanceof File && shot.size > 0 && shot.size <= MAX_SCREENSHOT_BYTES
-        ? {
-            mimeType: shot.type || "image/png",
-            data: Buffer.from(await shot.arrayBuffer()),
-          }
-        : undefined;
-    // Animations read from the live page (URL analyses only).
-    const measured = parseMeasured(form.get("measured"));
-
-    // Pull the raw clip from R2 (free egress, no size cap).
-    const bytes = await r2GetBytes(clipKey);
-    if (!bytes) {
-      if (charged) await refund();
-      return Response.json(
-        { error: "Couldn't read the uploaded clip — please try again." },
-        { status: 400 },
-      );
     }
     const ext = (
       clipKey.match(/\.(mp4|mov|webm|m4v)$/i)?.[1] || "mp4"
@@ -214,7 +231,7 @@ export async function POST(req: Request) {
             : "Untitled analysis";
         const { data: row, error } = await supa
           .from("analyses")
-          .insert({ user_id: uid, title, mode, blueprint })
+          .insert({ user_id: uid, title, mode, blueprint, input_hash: inputHash })
           .select("id")
           .single();
         if (error)
@@ -244,7 +261,7 @@ export async function POST(req: Request) {
         } finally {
           const u = result.usage;
           console.log(
-            `[engine] ${mode} calls=${u.calls} retries=${u.retries} in=${u.inTokens} out=${u.outTokens} usd=${u.usd.toFixed(4)} models=${JSON.stringify(u.models)}`,
+            `[engine] ${mode} credits_charged=${charged ? creditCost : 0} calls=${u.calls} retries=${u.retries} in=${u.inTokens} out=${u.outTokens} usd=${u.usd.toFixed(4)} models=${JSON.stringify(u.models)}`,
           );
           // Persist the clip + storyboard to R2 so History can replay them. Done
           // BEFORE closing so the function stays alive (Vercel can freeze once the
@@ -379,4 +396,59 @@ export async function POST(req: Request) {
     // Remove the RAW R2 upload on every exit path (we keep only the compressed copy).
     if (rawKey) await r2Delete(rawKey);
   }
+}
+
+type Db = Awaited<ReturnType<typeof createClient>> | ReturnType<typeof adminClient>;
+
+/** Everything that changes what the engine returns, as one sha256. */
+function hashInputs(
+  clip: Buffer,
+  mode: Mode,
+  focus: string,
+  screenshot: Buffer | undefined,
+  measured: unknown[],
+): string {
+  const h = createHash("sha256");
+  for (const part of [
+    createHash("sha256").update(clip).digest("hex"),
+    mode,
+    focus,
+    screenshot ? createHash("sha256").update(screenshot).digest("hex") : "",
+    measured.length ? JSON.stringify(measured) : "",
+  ]) {
+    h.update(part).update("\0");
+  }
+  return h.digest("hex");
+}
+
+/** The caller's own earlier run with the same inputs, with its storyboard, or null. */
+async function cachedAnalysis(db: Db, uid: string, inputHash: string) {
+  try {
+    const { data, error } = await db
+      .from("analyses")
+      .select("id, blueprint, frames_key")
+      .eq("user_id", uid) // never another account's run, whichever client this is
+      .eq("input_hash", inputHash)
+      .not("frames_key", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error || !data?.blueprint || !data.frames_key) return null;
+    const raw = await r2GetBytes(data.frames_key as string);
+    if (!raw) return null;
+    const frames = JSON.parse(raw.toString("utf8")) as Frame[];
+    if (!Array.isArray(frames)) return null;
+    return { id: data.id as string, blueprint: data.blueprint, frames };
+  } catch {
+    return null; // a cache miss is never an error
+  }
+}
+
+function ndjson(messages: object[]): Response {
+  return new Response(messages.map((m) => JSON.stringify(m) + "\n").join(""), {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store",
+    },
+  });
 }

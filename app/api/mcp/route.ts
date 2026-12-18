@@ -83,6 +83,7 @@ async function analyzeKey(
   const ndjson = await res.text();
   let blueprint: unknown = null;
   let analysisId: string | null = null;
+  let cached = false;
   for (const line of ndjson.split("\n")) {
     if (!line.trim()) continue;
     try {
@@ -90,6 +91,7 @@ async function analyzeKey(
       if (msg.type === "blueprint") {
         blueprint = msg.blueprint;
         analysisId = typeof msg.analysisId === "string" ? msg.analysisId : null;
+        cached = msg.cached === true;
       }
     } catch { /* skip partial lines */ }
   }
@@ -97,6 +99,7 @@ async function analyzeKey(
   return text({
     analysis_id: analysisId,
     open_in_dashboard: analysisId ? `https://motionlens.dev/dashboard?a=${analysisId}` : undefined,
+    ...(cached ? { cached: "Same clip and settings as an earlier run: returned that analysis, no credits spent." } : {}),
     blueprint,
   });
 }

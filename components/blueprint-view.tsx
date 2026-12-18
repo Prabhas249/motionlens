@@ -50,6 +50,7 @@ export function BlueprintView({
   mode,
   storyboardLoading = false,
   analysisId = null,
+  cached = false,
   savedCode,
   onReset,
   onCorrection,
@@ -59,6 +60,8 @@ export function BlueprintView({
   mode: Mode;
   storyboardLoading?: boolean;
   analysisId?: string | null;
+  /** The same clip and settings ran before, so this is that run, at no cost. */
+  cached?: boolean;
   savedCode?: Record<string, string>;
   onReset: () => void;
   onCorrection: (c: unknown) => void;
@@ -196,6 +199,7 @@ export function BlueprintView({
         <span className="text-[13px] text-muted-foreground">
           {mode === "precision" ? "Precision" : "Standard"} analysis
           {!!bp.measured?.length && <span className="text-foreground"> · {bp.measured.length} measured from the page</span>}
+          {cached && <span> · same clip as an earlier run, no credits spent</span>}
         </span>
         <div className="flex items-center gap-2">
           <DropdownMenu>

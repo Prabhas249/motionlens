@@ -52,6 +52,7 @@ export default function Page() {
   const [storyboardLoading, setStoryboardLoading] = useState(false)
   const [clipUrl, setClipUrl] = useState<string | null>(null)
   const [analysisId, setAnalysisId] = useState<string | null>(null)
+  const [cached, setCached] = useState(false)
   const [savedCode, setSavedCode] = useState<Record<string, string>>({})
   // A saved analysis is being fetched: show a quiet blank, not the composer, so nothing flashes.
   const [opening, setOpening] = useState(false)
@@ -108,6 +109,7 @@ export default function Page() {
       setFrames(Array.isArray(saved.frames) ? (saved.frames as Frame[]) : [])
       setStoryboardLoading(false)
       setAnalysisId(id)
+      setCached(false)
       setSavedCode(saved.code ?? {})
       return
     }
@@ -126,6 +128,7 @@ export default function Page() {
       }
       setClipUrl(typeof data.clipUrl === "string" ? data.clipUrl : null)
       setAnalysisId(data.id ?? id)
+      setCached(false)
       setSavedCode(data.code && typeof data.code === "object" ? data.code : {})
       setError("")
       setPhase("idle")
@@ -180,6 +183,7 @@ export default function Page() {
     setFrames([])
     setClipUrl(null)
     setAnalysisId(null)
+    setCached(false)
     setSavedCode({})
     setError("")
     setStoryboardLoading(false)
@@ -234,6 +238,7 @@ export default function Page() {
     setFrames([])
     setClipUrl(null)
     setAnalysisId(null)
+    setCached(false)
     setSavedCode({})
     setProgress(0)
     setError("")
@@ -317,6 +322,7 @@ export default function Page() {
               })
             }
             setAnalysisId(id)
+            setCached(msg.cached === true)
             setSavedCode({})
             if (id) markActive(id) // deep-linkable + sidebar highlight
             // credits were just spent — refresh the credits badge + history
@@ -386,6 +392,7 @@ export default function Page() {
     setFrames([])
     setClipUrl(null)
     setAnalysisId(null)
+    setCached(false)
     setSavedCode({})
     setError("")
     setStoryboardLoading(false)
@@ -472,6 +479,7 @@ export default function Page() {
             mode={viewMode}
             storyboardLoading={storyboardLoading}
             analysisId={analysisId}
+            cached={cached}
             savedCode={savedCode}
             onReset={reset}
             onCorrection={onCorrection}

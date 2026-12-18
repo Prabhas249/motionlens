@@ -6,6 +6,7 @@ export const RELEASES: Release[] = [
     date: "2026-12-18",
     title: "Measure without an account",
     items: [
+      { text: "Running the same clip with the same settings again returns your earlier analysis instantly, and spends no credits.", pr: 55 },
       { text: "The hosted MCP analyzes a video on your machine: upload_clip gives a one-line upload, analyze_clip takes its key.", pr: 54 },
       { text: "Filming a live page from motionlens.dev works again: the server's browser films every frame instead of one.", pr: 53 },
       { text: "A new mark: a bouncing ball whose path is our m, drawn with real gravity. It is also the loading state.", pr: 45 },
