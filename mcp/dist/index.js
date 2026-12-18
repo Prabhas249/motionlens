@@ -59,7 +59,9 @@ function toMarkdown(bp, frames = [], code = {}) {
   if (frames.length) {
     const lines = frames.map((f, i) => {
       const captions = (f.annotations ?? []).map((a) => a.label).filter(Boolean).join("; ") || f.label || `Moment ${i + 1}`;
-      return `${i + 1}. ${f.t === void 0 ? "" : `**${f.t.toFixed(2)}s** `}${captions}`;
+      const next = frames[i + 1]?.t;
+      const time = f.t === void 0 ? "" : `**${f.t.toFixed(2)}s**${next === void 0 ? "" : ` (next in ${ms((next - f.t) * 1e3)})`} `;
+      return `${i + 1}. ${time}${captions}`;
     });
     out.push("## Storyboard", lines.join("\n"));
   }
@@ -554,8 +556,12 @@ var keysFromEnv = () => ({
   openrouter: process.env.OPENROUTER_API_KEY || void 0
 });
 var list = (v) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-var MAIN_MODELS = list(process.env.MOTIONLENS_MODELS || "gemini-4-hydrogen,gemini-3.8-flash,claude-opus-5-5,gemini-3.5-flash-lite");
-var FAST_MODELS = list(process.env.MOTIONLENS_FAST_MODELS || "gemini-3.5-flash-lite,claude-haiku-5-5");
+var MAIN_MODELS = list(
+  process.env.MOTIONLENS_MODELS || "gemini-4-hydrogen,gemini-3.8-flash,gemini-3-flash-preview,gemini-3.6-flash,claude-opus-5-5,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
+);
+var FAST_MODELS = list(
+  process.env.MOTIONLENS_FAST_MODELS || "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3-flash-preview,claude-haiku-5-5"
+);
 function resolve(model, keys) {
   if (model.startsWith("openrouter/")) {
     return { run: openaiCompatible("https://openrouter.ai/api/v1"), apiKey: keys.openrouter, id: model.slice("openrouter/".length) };
@@ -577,9 +583,10 @@ var PRICES = {
 function classify(e) {
   const err = e;
   const msg = String(err?.message ?? e);
-  if (/per ?day|limit: 0|insufficient_quota|credit balance/i.test(msg)) return "spent";
+  if (/per ?day|limit: 0|insufficient_quota|exceeded your current quota|credit balance|no longer available/i.test(msg)) return "spent";
   if (/Abort|Timeout/.test(err?.name ?? "") || /aborted|timed? ?out/i.test(msg)) return "next";
   if (err?.status === 401 || err?.status === 403 || err?.status === 404) return "spent";
+  if (err?.status === 503 || /high demand|overloaded|"UNAVAILABLE"/i.test(msg)) return "next";
   if (err?.status && [408, 409, 429, 500, 502, 503, 504, 529].includes(err.status)) return "retry";
   if (e instanceof SyntaxError || e instanceof TruncatedError) return "retry";
   if (/fetch failed|ECONNRESET|ETIMEDOUT|socket|Connection error/i.test(msg)) return "retry";
@@ -591,10 +598,12 @@ var TruncatedError = class extends Error {
   }
 };
 var ROUNDS = 3;
-var sleep = (ms2) => new Promise((r) => setTimeout(r, ms2));
+var HEDGE_MS = 35e3;
+var MAX_IN_FLIGHT = 3;
 function createClient(keys, mainModels = MAIN_MODELS, budgetMs = 24e4, retryDelayMs = 1e3) {
   const deadline = Date.now() + budgetMs;
   const spent = /* @__PURE__ */ new Set();
+  const slow = /* @__PURE__ */ new Set();
   const usage = { calls: 0, retries: 0, inTokens: 0, outTokens: 0, usd: 0, models: {} };
   async function request(parts, ask, schema, read) {
     const chain = (ask.models ?? mainModels).map((m) => ({ model: m, ...resolve(m, keys) })).filter((m) => m.apiKey);
@@ -602,51 +611,103 @@ function createClient(keys, mainModels = MAIN_MODELS, budgetMs = 24e4, retryDela
     let budget = Math.max(ask.maxOutputTokens ?? 32e3, 4096);
     let last;
     const stopAt = Math.min(deadline, Date.now() + (ask.budgetMs ?? Infinity));
-    for (let round = 0; round < ROUNDS; round++) {
-      if (round > 0) {
-        if (chain.every((m) => spent.has(m.model)) || stopAt - Date.now() < 3e4) break;
-        await sleep(retryDelayMs * 5 * round);
-      }
-      for (const { model, run: run2, apiKey, id } of chain) {
-        if (spent.has(model)) continue;
-        for (let attempt2 = 0; attempt2 < 2; attempt2++) {
-          const left = stopAt - Date.now();
-          if (left < 2e3) throw last ?? new Error("the analysis ran out of time \u2014 try a shorter clip");
-          try {
-            const reply = await run2({
-              model: id,
-              apiKey,
-              parts,
-              schema,
-              effort: ask.effort ?? "medium",
-              maxOutputTokens: budget,
-              signal: AbortSignal.timeout(Math.min(ask.timeoutMs ?? 8e4, left))
-            });
-            const [pIn, pOut] = PRICES[model] ?? [0, 0];
-            usage.calls++;
-            usage.inTokens += reply.inTokens;
-            usage.outTokens += reply.outTokens;
-            usage.usd += (reply.inTokens * pIn + reply.outTokens * pOut) / 1e6;
-            usage.models[model] = (usage.models[model] ?? 0) + 1;
-            if (reply.truncated) {
-              budget = Math.min(budget * 2, 64e3);
-              throw new TruncatedError();
-            }
-            return read(reply.text);
-          } catch (e) {
-            last = e;
-            const kind = classify(e);
-            console.warn(`[engine] ${model} failed (${kind}): ${String(e?.message ?? e).slice(0, 200)}`);
-            if (kind === "fatal") throw e;
-            usage.retries++;
-            if (kind === "spent") spent.add(model);
-            if (kind !== "retry") break;
-            if (attempt2 === 0) await sleep(retryDelayMs * (0.8 + Math.random() * 0.4));
+    const hedgeMs = ask.hedgeMs ?? HEDGE_MS;
+    const queue = [];
+    for (let round = 0; round < ROUNDS; round++) for (const link of chain) queue.push({ link, round });
+    const tries = {};
+    const won = new AbortController();
+    return new Promise((resolveAnswer, rejectAnswer) => {
+      let inFlight = 0;
+      let settled = false;
+      let hedge;
+      const finish = (done) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(hedge);
+        won.abort();
+        done();
+      };
+      const giveUp = () => finish(() => rejectAnswer(last ?? new Error("insufficient_quota: no configured model has quota left")));
+      const pick = () => {
+        while (queue.length) {
+          const item = queue.shift();
+          const { model } = item.link;
+          if (spent.has(model)) continue;
+          if (item.round > 0) {
+            if (stopAt - Date.now() < 3e4) return void 0;
+            const others = queue.some((q) => !spent.has(q.link.model) && !slow.has(q.link.model));
+            if (slow.has(model) && others) continue;
           }
+          return item;
         }
-      }
-    }
-    throw last ?? new Error("insufficient_quota: no configured model has quota left");
+        return void 0;
+      };
+      const launchNext = (delayMs = 0) => {
+        const item = pick();
+        if (!item) return false;
+        if (delayMs) setTimeout(() => !settled && launch(item.link), delayMs);
+        else launch(item.link);
+        return true;
+      };
+      const armHedge = () => {
+        clearTimeout(hedge);
+        hedge = setTimeout(() => {
+          if (settled || inFlight >= MAX_IN_FLIGHT) return;
+          if (launchNext()) armHedge();
+        }, hedgeMs);
+      };
+      const launch = ({ model, run: run2, apiKey, id }) => {
+        const left = stopAt - Date.now();
+        if (left < 2e3) {
+          if (!inFlight) finish(() => rejectAnswer(last ?? new Error("the analysis ran out of time \u2014 try a shorter clip")));
+          return;
+        }
+        inFlight++;
+        armHedge();
+        run2({
+          model: id,
+          apiKey,
+          parts,
+          schema,
+          effort: ask.effort ?? "medium",
+          maxOutputTokens: budget,
+          signal: AbortSignal.any([won.signal, AbortSignal.timeout(Math.min(ask.timeoutMs ?? 8e4, left))])
+          // `won` also fires on ask.signal
+        }).then((reply) => {
+          const [pIn, pOut] = PRICES[model] ?? [0, 0];
+          usage.calls++;
+          usage.inTokens += reply.inTokens;
+          usage.outTokens += reply.outTokens;
+          usage.usd += (reply.inTokens * pIn + reply.outTokens * pOut) / 1e6;
+          usage.models[model] = (usage.models[model] ?? 0) + 1;
+          if (reply.truncated) {
+            budget = Math.min(budget * 2, 64e3);
+            throw new TruncatedError();
+          }
+          const answer = read(reply.text);
+          inFlight--;
+          finish(() => resolveAnswer(answer));
+        }).catch((e) => {
+          inFlight--;
+          if (settled) return;
+          last = e;
+          const kind = classify(e);
+          console.warn(`[engine] ${model} failed (${kind}): ${String(e?.message ?? e).slice(0, 200)}`);
+          if (kind === "fatal") return finish(() => rejectAnswer(e));
+          usage.retries++;
+          if (kind === "spent") spent.add(model);
+          if (kind === "next" && /Abort|Timeout/.test(e?.name ?? "")) slow.add(model);
+          if (kind === "retry" && (tries[model] = (tries[model] ?? 0) + 1) < 2) {
+            queue.unshift({ link: { model, run: run2, apiKey, id }, round: 0 });
+            return void launchNext(retryDelayMs * (0.8 + Math.random() * 0.4));
+          }
+          if (!launchNext(inFlight ? 0 : retryDelayMs) && !inFlight) giveUp();
+        });
+      };
+      if (ask.signal?.aborted) return giveUp();
+      ask.signal?.addEventListener("abort", () => finish(() => rejectAnswer(ask.signal.reason ?? new DOMException("cancelled", "AbortError"))), { once: true });
+      if (!launchNext()) giveUp();
+    });
   }
   const askJson = (parts, { schema, ...ask }) => request(parts, ask, schema, (text2) => JSON.parse(text2));
   const askText = (parts, ask = {}) => request(parts, ask, void 0, (text2) => {
@@ -687,7 +748,7 @@ async function generateCode(input) {
   const frameNote = images.length ? `
 
 I've also attached ${images.length} real storyboard frames from the clip (in order, first \u2192 last). These are the VISUAL SOURCE OF TRUTH \u2014 reproduce the EXACT colors, sizes, fonts, spacing, radii, shadows, and on-screen layout you SEE in them. The blueprint gives timing / sequence / easing; the frames give the look. If a value ever conflicts, trust the FRAMES for appearance and the BLUEPRINT for motion.` : "";
-  const ask = async (prompt, budgetMs) => stripFences(await client.askText([{ type: "text", text: prompt }, ...images], { budgetMs }));
+  const ask = async (prompt, budgetMs) => stripFences(await client.askText([{ type: "text", text: prompt }, ...images], { budgetMs, signal: input.signal }));
   const draftCode = await ask(
     `You are MotionLens's code compiler. Turn a structured Motion Blueprint into a faithful, runnable ${framework} recreation of a UI animation. Reproduce the MOTION, not just the static layout.
 
@@ -833,6 +894,30 @@ async function blockPrivateHosts(page2) {
     }));
   });
 }
+var RecordError = class extends Error {
+  constructor(stage, cause, detail) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.stage = stage;
+    this.detail = detail;
+    this.name = "RecordError";
+  }
+};
+var at = async (stage, step) => {
+  try {
+    return await step();
+  } catch (e) {
+    throw e instanceof RecordError ? e : new RecordError(stage, e);
+  }
+};
+function toWallClock(frames) {
+  if (!frames.length) return;
+  if (frames.some((f) => !f.ts)) {
+    for (const f of frames) f.ts = f.got;
+    return;
+  }
+  const shift = Math.min(...frames.map((f) => f.got - f.ts));
+  if (Math.abs(shift) > 2) for (const f of frames) f.ts += shift;
+}
 async function recordUrl(url, opts) {
   const { seconds, interaction = "load", selector, mobile = false, allowPrivate = false } = opts;
   const width = mobile ? 390 : 1440;
@@ -840,13 +925,17 @@ async function recordUrl(url, opts) {
   const puppeteer = await import("puppeteer-core");
   const dir = await mkdtemp(join(tmpdir(), "mlrec-"));
   let browser = null;
+  let polling = false;
   try {
-    browser = await puppeteer.launch({
-      executablePath: opts.browser.executablePath,
-      args: [...opts.browser.args ?? [], "--hide-scrollbars", "--mute-audio"],
-      headless: true,
-      defaultViewport: { width, height, isMobile: mobile, hasTouch: mobile }
-    });
+    browser = await at(
+      "launch",
+      () => puppeteer.launch({
+        executablePath: opts.browser.executablePath,
+        args: [...opts.browser.args ?? [], "--hide-scrollbars", "--mute-audio"],
+        headless: true,
+        defaultViewport: { width, height, isMobile: mobile, hasTouch: mobile }
+      })
+    );
     const page2 = await browser.newPage();
     if (!allowPrivate) await blockPrivateHosts(page2);
     await page2.evaluateOnNewDocument("globalThis.__name = (f) => f");
@@ -854,7 +943,7 @@ async function recordUrl(url, opts) {
     const all = [];
     const cdp = await page2.createCDPSession();
     cdp.on("Page.screencastFrame", (ev) => {
-      all.push({ data: ev.data, ts: ev.metadata.timestamp || 0 });
+      all.push({ data: ev.data, ts: ev.metadata.timestamp || 0, got: Date.now() / 1e3 });
       cdp.send("Page.screencastFrameAck", { sessionId: ev.sessionId }).catch(() => {
       });
     });
@@ -865,7 +954,20 @@ async function recordUrl(url, opts) {
       maxHeight: height,
       everyNthFrame: 1
     });
-    await page2.goto(url, { waitUntil: "domcontentloaded", timeout: 25e3 });
+    const polled = [];
+    polling = true;
+    const poller = (async () => {
+      while (polling && all.length < 5 && cdp.connection()) {
+        const shot = await Promise.race([
+          cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 72 }).catch(() => null),
+          new Promise((r) => setTimeout(() => r(null), 1500))
+        ]);
+        const now = Date.now() / 1e3;
+        if (shot?.data) polled.push({ data: shot.data, ts: now, got: now });
+        else await new Promise((r) => setTimeout(r, 50));
+      }
+    })();
+    await at("load", () => page2.goto(url, { waitUntil: "domcontentloaded", timeout: 25e3 }));
     let clipStart;
     if (interaction === "load") {
       clipStart = await page2.evaluate(async () => {
@@ -881,7 +983,7 @@ async function recordUrl(url, opts) {
     } else {
       await new Promise((r) => setTimeout(r, 2500));
       const target = interaction === "scroll" ? null : await page2.$(selector || "a, button");
-      if (interaction !== "scroll" && !target) throw new Error(`Nothing on the page matches "${selector}".`);
+      if (interaction !== "scroll" && !target) throw new RecordError("element", `Nothing on the page matches "${selector}".`);
       await target?.scrollIntoView();
       await new Promise((r) => setTimeout(r, 300));
       clipStart = Date.now();
@@ -899,6 +1001,8 @@ async function recordUrl(url, opts) {
     }
     const left = clipStart + seconds * 1e3 - Date.now();
     if (left > 0) await new Promise((r) => setTimeout(r, left));
+    polling = false;
+    await Promise.race([poller, new Promise((r) => setTimeout(r, 1600))]);
     await cdp.send("Page.stopScreencast").catch(() => {
     });
     let raw = await page2.evaluate(() => window.__motionlens?.() ?? null).catch(() => null);
@@ -911,6 +1015,8 @@ async function recordUrl(url, opts) {
     } catch {
       raw = null;
     }
+    toWallClock(all);
+    if (all.length < 5 && polled.length > all.length) all.splice(0, all.length, ...polled);
     const t0 = clipStart / 1e3;
     const before = all.filter((f) => f.ts <= t0).pop();
     const frames = [...before ? [{ ...before, ts: t0 }] : [], ...all.filter((f) => f.ts > t0)];
@@ -922,7 +1028,10 @@ async function recordUrl(url, opts) {
       console.warn("[record] couldn't read the page's animations:", e);
     }
     if (opts.measureOnly) return { video: Buffer.alloc(0), measured, final };
-    if (frames.length < 5) throw new Error("The page produced almost no visual changes to record.");
+    if (frames.length < 5) {
+      const detail = `${all.length} painted, ${frames.length} kept, ${all.filter((f) => !f.ts).length} unstamped`;
+      throw new RecordError("still", "The page produced almost no visual changes to record.", detail);
+    }
     const lines = [];
     for (let i = 0; i < frames.length; i++) {
       const name = `f${String(i).padStart(4, "0")}.jpg`;
@@ -933,31 +1042,35 @@ async function recordUrl(url, opts) {
     lines.push(`file 'f${String(frames.length - 1).padStart(4, "0")}.jpg'`);
     await writeFile(join(dir, "list.txt"), lines.join("\n"));
     const out = join(dir, "rec.mp4");
-    await pexecFile(FFMPEG, [
-      "-y",
-      "-f",
-      "concat",
-      "-safe",
-      "0",
-      "-i",
-      join(dir, "list.txt"),
-      "-t",
-      String(seconds),
-      "-vf",
-      "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
-      "-c:v",
-      "libx264",
-      "-crf",
-      "23",
-      "-preset",
-      "veryfast",
-      "-movflags",
-      "+faststart",
-      "-an",
-      out
-    ]);
+    await at(
+      "encode",
+      () => pexecFile(FFMPEG, [
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        join(dir, "list.txt"),
+        "-t",
+        String(seconds),
+        "-vf",
+        "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+        "-c:v",
+        "libx264",
+        "-crf",
+        "23",
+        "-preset",
+        "veryfast",
+        "-movflags",
+        "+faststart",
+        "-an",
+        out
+      ])
+    );
     return { video: await readFile(out), measured, final };
   } finally {
+    polling = false;
     if (browser) await browser.close().catch(() => {
     });
     await rm(dir, { recursive: true, force: true }).catch(() => {
@@ -968,7 +1081,7 @@ async function recordUrl(url, opts) {
 // package.json
 var version = "1.1.0";
 
-// src/browser.ts
+// ../lib/find-browser.ts
 import { existsSync as existsSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { join as join2 } from "node:path";
