@@ -17,6 +17,7 @@
       "openai": ["./node_modules/openai"],
       "ffmpeg-static": ["./node_modules/ffmpeg-static"],
       "puppeteer-core": ["./node_modules/puppeteer-core"],
+      "@puppeteer/browsers": ["./node_modules/@puppeteer/browsers"],
       "sharp": ["./node_modules/sharp"]
     }
   },
