@@ -308,23 +308,64 @@ function summarize(raw, clipStartEpochMs, clipMs) {
     }
   }
   const inClip = (r) => r.start_ms < clipMs && (r.iterations === "infinite" || r.start_ms >= -100);
-  const groups = /* @__PURE__ */ new Map();
-  for (const r of rows.filter(inClip)) {
+  const clusters = /* @__PURE__ */ new Map();
+  for (const r of foldSides(rows.filter(inClip))) {
     const round = r.source === "js-style" ? Math.round(r.duration_ms / 50) : r.duration_ms;
-    const key = [r.group, r.source, r.property, r.from, r.to, round, r.easing, r.iterations].join("|");
-    groups.set(key, [...groups.get(key) ?? [], r]);
+    const key = [siblingKey(r.group), r.source, r.property, r.from, round, r.easing, r.iterations].join("|");
+    clusters.set(key, [...clusters.get(key) ?? [], r]);
   }
-  return [...groups.values()].map((g) => {
+  const groups = [];
+  for (const c of clusters.values()) {
+    const ends = [...new Set(c.map((r) => r.to))];
+    const range = ends.length >= 3 ? spread(ends) : null;
+    if (range) groups.push({ rows: c, to: range });
+    else for (const end of ends) groups.push({ rows: c.filter((r) => r.to === end) });
+  }
+  return groups.map(({ rows: g, to }) => {
     g.sort((a, b) => a.start_ms - b.start_ms);
-    const { group: _group, delay: _delay, ...first } = g[0];
+    const { group: _group, delay: _delay, ...head } = g[0];
+    const first = to ? { ...head, to } : head;
     if (g.length === 1) return first;
     const last = g[g.length - 1];
     const begins = g.map((r) => r.start_ms - (r.delay ?? 0));
     const together = g.every((r) => r.delay !== void 0) && Math.max(...begins) - Math.min(...begins) <= 34;
-    const spread = together ? last.delay - g[0].delay : last.start_ms - first.start_ms;
-    const stagger = Math.round(spread / (g.length - 1));
+    const spread2 = together ? last.delay - g[0].delay : last.start_ms - first.start_ms;
+    const stagger = Math.round(spread2 / (g.length - 1));
     return { ...first, count: g.length, stagger_ms: stagger };
   }).sort((a, b) => a.start_ms - b.start_ms).slice(0, 40);
+}
+var siblingKey = (group) => group.replace(/^([a-z][a-z0-9-]*)(.*)$/i, (_, tag, rest) => tag + rest.replace(/\d+/g, "N"));
+var SIDES = [
+  ["padding", ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]],
+  ["margin", ["marginTop", "marginRight", "marginBottom", "marginLeft"]],
+  ["borderColor", ["borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor"]],
+  ["borderWidth", ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"]],
+  ["borderStyle", ["borderTopStyle", "borderRightStyle", "borderBottomStyle", "borderLeftStyle"]],
+  ["borderRadius", ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"]],
+  ["inset", ["top", "right", "bottom", "left"]]
+];
+function foldSides(rows) {
+  const out = [...rows];
+  const at2 = (r) => [r.element, r.source, r.start_ms, r.duration_ms, r.easing, r.iterations, r.from, r.to].join("|");
+  for (const [short, longs] of SIDES) {
+    const bySpot = /* @__PURE__ */ new Map();
+    for (const r of out) if (longs.includes(r.property)) bySpot.set(at2(r), [...bySpot.get(at2(r)) ?? [], r]);
+    for (const same of bySpot.values()) {
+      if (!longs.every((l) => same.some((r) => r.property === l))) continue;
+      const keep = same.find((r) => r.property === longs[0]);
+      for (const r of same) if (r !== keep) out.splice(out.indexOf(r), 1);
+      out[out.indexOf(keep)] = { ...keep, property: short };
+    }
+  }
+  return out;
+}
+function spread(values) {
+  const parsed = values.map((v) => v.trim().match(/^(-?\d*\.?\d+)([a-z%]*)$/));
+  if (parsed.some((m) => !m) || new Set(parsed.map((m) => m[2])).size !== 1) return null;
+  const nums = parsed.map((m) => parseFloat(m[1]));
+  const unit = parsed[0][2];
+  const fmt = (n) => `${Math.round(n * 100) / 100}${unit}`;
+  return `${fmt(Math.min(...nums))}\u2013${fmt(Math.max(...nums))}`;
 }
 
 // ../lib/compare.ts
@@ -643,7 +684,7 @@ function createClient(keys, mainModels = MAIN_MODELS, budgetMs = 24e4, retryDela
   const deadline = Date.now() + budgetMs;
   const spent = /* @__PURE__ */ new Set();
   const slow = /* @__PURE__ */ new Set();
-  const usage = { calls: 0, retries: 0, inTokens: 0, outTokens: 0, usd: 0, models: {} };
+  const usage = { calls: 0, retries: 0, inTokens: 0, outTokens: 0, usd: 0, models: {}, attempts: [], steps: {} };
   async function request(parts, ask, schema, read) {
     const chain = (ask.models ?? mainModels).map((m) => ({ model: m, ...resolve(m, keys) })).filter((m) => m.apiKey);
     if (!chain.length) throw new Error("no API key is set for any configured model");
@@ -659,10 +700,12 @@ function createClient(keys, mainModels = MAIN_MODELS, budgetMs = 24e4, retryDela
       let inFlight = 0;
       let settled = false;
       let hedge;
+      const running = /* @__PURE__ */ new Map();
       const finish = (done) => {
         if (settled) return;
         settled = true;
         clearTimeout(hedge);
+        for (const r of running.values()) if (Date.now() - r.began >= hedgeMs) slow.add(r.model);
         won.abort();
         done();
       };
@@ -672,11 +715,9 @@ function createClient(keys, mainModels = MAIN_MODELS, budgetMs = 24e4, retryDela
           const item = queue.shift();
           const { model } = item.link;
           if (spent.has(model)) continue;
-          if (item.round > 0) {
-            if (stopAt - Date.now() < 3e4) return void 0;
-            const others = queue.some((q) => !spent.has(q.link.model) && !slow.has(q.link.model));
-            if (slow.has(model) && others) continue;
-          }
+          if (item.round > 0 && stopAt - Date.now() < 3e4) return void 0;
+          const others = queue.some((q) => !spent.has(q.link.model) && !slow.has(q.link.model));
+          if (slow.has(model) && others) continue;
           return item;
         }
         return void 0;
@@ -703,6 +744,13 @@ function createClient(keys, mainModels = MAIN_MODELS, budgetMs = 24e4, retryDela
         }
         inFlight++;
         armHedge();
+        const began = Date.now();
+        const self = Symbol(model);
+        running.set(self, { model, began });
+        const note = (how) => {
+          running.delete(self);
+          usage.attempts.push(`${model} ${((Date.now() - began) / 1e3).toFixed(1)}s ${how}`);
+        };
         run2({
           model: id,
           apiKey,
@@ -723,11 +771,14 @@ function createClient(keys, mainModels = MAIN_MODELS, budgetMs = 24e4, retryDela
             budget = Math.min(budget * 2, 64e3);
             throw new TruncatedError();
           }
+          running.delete(self);
           const answer = read(reply.text);
+          note(settled ? "late" : "ok");
           inFlight--;
           finish(() => resolveAnswer(answer));
         }).catch((e) => {
           inFlight--;
+          note(settled ? "cancelled" : e instanceof TruncatedError ? "truncated" : classify(e));
           if (settled) return;
           last = e;
           const kind = classify(e);
@@ -2288,6 +2339,7 @@ var EXT_MIME2 = {
 };
 var image = (data, mimeType = "image/jpeg") => ({ type: "image", mimeType, data });
 var text = (t) => ({ type: "text", text: t });
+var QUICK_HEDGE_MS = 1e4;
 var focusBlock = (focus) => `
 
 FOCUS MODE \u2014 the user asked to focus on: "${focus}".
@@ -2307,13 +2359,24 @@ async function analyze(input) {
   const client = createClient(input.keys, input.models);
   const ext = (videoPath.match(/\.([a-zA-Z0-9]+)$/)?.[1] || "mp4").toLowerCase();
   const runId = randomUUID();
-  const [bytes, duration, energy] = await Promise.all([
-    readFile4(videoPath),
-    getDuration(videoPath),
-    motionEnergy(videoPath)
-  ]);
+  const steps = client.usage.steps;
+  const timed = async (step, work) => {
+    const began = Date.now();
+    try {
+      return await work();
+    } finally {
+      steps[step] = (steps[step] ?? 0) + Date.now() - began;
+    }
+  };
+  const [bytes, duration, energy] = await timed(
+    "probe",
+    () => Promise.all([readFile4(videoPath), getDuration(videoPath), motionEnergy(videoPath)])
+  );
   const repeats = energy ? detectRepeats(energy.samples, energy.spans) : { hint: null };
-  const stills = await grabStills(videoPath, pickKeyframeTimes(energy, duration, mode === "precision" ? 8 : 6), runId);
+  const stills = await timed(
+    "stills",
+    () => grabStills(videoPath, pickKeyframeTimes(energy, duration, mode === "precision" ? 8 : 6), runId)
+  );
   let frames;
   const media = [
     {
@@ -2339,19 +2402,25 @@ REPEAT/REVERSE (measured from the pixels): ${repeats.hint}` : "") : "";
 SHARP STILLS PROVIDED \u2014 ${stills.length} full-resolution frames, each labelled with its time. Use them for appearance: small or low-contrast elements, intermediate states, exact colors and positions. The video stays the source of truth for order and timing.` : "") + describeMeasured(measured) + `
 
 The clip is ${Math.round(duration * 1e3)}ms long.` + energyBlock;
-  const ask = (prompt, schema, opts = {}) => client.askJson([...opts.noMedia ? [] : media, text(prompt)], { schema, effort: opts.effort });
-  let blueprint = await ask(PROMPT + context, BLUEPRINT_SCHEMA);
+  const ask = (prompt, schema, opts = {}) => client.askJson([...opts.noMedia ? [] : media, text(prompt)], {
+    schema,
+    effort: opts.effort,
+    ...opts.noMedia ? { hedgeMs: QUICK_HEDGE_MS } : {}
+  });
+  let blueprint = await timed("blueprint", () => ask(PROMPT + context, BLUEPRINT_SCHEMA));
   if (mode === "precision") {
-    blueprint = await ask(
-      `${VERIFY_FINALIZE_PROMPT}${context}
+    blueprint = await timed(
+      "verify",
+      () => ask(
+        `${VERIFY_FINALIZE_PROMPT}${context}
 
 Draft Blueprint to verify & correct:
 ${JSON.stringify(blueprint)}`,
-      BLUEPRINT_SCHEMA
+        BLUEPRINT_SCHEMA
+      )
     );
-    if (energy && Array.isArray(blueprint.motion)) {
-      await checkMechanics(blueprint.motion, duration);
-    }
+    const motion = blueprint.motion;
+    if (energy && Array.isArray(motion)) await timed("mechanics", () => checkMechanics(motion, duration));
   }
   if (measured.length) blueprint.measured = measured;
   async function checkMechanics(motion, dur) {
@@ -2370,7 +2439,8 @@ ${JSON.stringify(blueprint)}`,
             schema: MECHANIC_SCHEMA,
             effort: "low",
             maxOutputTokens: 4096,
-            timeoutMs: 3e4
+            timeoutMs: 3e4,
+            hedgeMs: QUICK_HEDGE_MS
           });
           if (applyMechanic(m, verdict) === "drop") drops.push(i);
         } catch (e) {
@@ -2393,7 +2463,7 @@ ${JSON.stringify(blueprint)}`,
           text(`In this UI screenshot, find the element each caption is about. Box the SMALLEST unit that matches the caption and visibly moves: an icon with its text is one unit, as is a button with its label or a small card. Never box the whole content area, list or screen unless the caption is explicitly about a full-width bar or the entire layout. Keep every box TIGHT. box_2d = [ymin,xmin,ymax,xmax] as integers 0-1000, normalized to the image's height and width. Leave out a caption whose element isn't visible.
 ${labels.map((l, i) => `${i}: ${l}`).join("\n")}`)
         ],
-        { models: FAST_MODELS, schema: LOCALIZE_SCHEMA, effort: "low", maxOutputTokens: 4096, timeoutMs: 3e4 }
+        { models: FAST_MODELS, schema: LOCALIZE_SCHEMA, effort: "low", maxOutputTokens: 4096, timeoutMs: 3e4, hedgeMs: QUICK_HEDGE_MS }
       );
       return labels.map((_, i) => {
         const box = boxes.find((b) => b.index === i)?.box_2d;
@@ -2423,12 +2493,12 @@ SIMULTANEOUS LAYERS \u2014 one panel each, with a SEPARATE callout per layer:
 ${together.map((g) => `\u2022 ${g.join(" + ")}`).join("\n")}
 ` : ""}
 Build ONE panel per distinct event, in order, including low-energy but real ones, ending on the final resting state. Never two panels on one event.`;
-      plan = (await ask(prompt, PLAN_SCHEMA, { noMedia: true, effort: "low" })).frames ?? [];
+      plan = (await timed("plan", () => ask(prompt, PLAN_SCHEMA, { noMedia: true, effort: "low" }))).frames ?? [];
     } catch (e) {
       console.error("[engine] storyboard plan failed:", e);
     }
     try {
-      return await buildStoryboard(videoPath, { plan, timeline: blueprint.timeline, localize, rep: repeats });
+      return await timed("storyboard", () => buildStoryboard(videoPath, { plan, timeline: blueprint.timeline, localize: (p, l) => timed("localize", () => localize(p, l)), rep: repeats }));
     } catch (e) {
       console.error("[engine] storyboard failed:", e);
       return [];
