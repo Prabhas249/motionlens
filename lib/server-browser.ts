@@ -9,7 +9,14 @@ import type { BrowserChoice } from "./record-url";
 export async function serverBrowser(): Promise<BrowserChoice> {
   if (process.platform === "linux" && (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)) {
     const chromium = (await import("@sparticuz/chromium")).default;
-    return { executablePath: await chromium.executablePath(), args: chromium.args };
+    // With one CPU, compositing through the software GPU (SwiftShader) left the screencast with a
+    // frame or two per recording. Software compositing keeps WebGL working and films ~6x more
+    // frames; smaller frames add more again (measured in a 1-CPU Lambda image).
+    return {
+      executablePath: await chromium.executablePath(),
+      args: [...chromium.args, "--disable-gpu-compositing"],
+      frameWidth: 960,
+    };
   }
   const found = await findBrowser();
   // Chrome refuses to start its sandbox as root, which is how most Docker images run.

@@ -22,7 +22,12 @@ const pexecFile = promisify(execFile);
 // While the page is filmed, a recorder inside it also reads the real durations,
 // easings and delays (see engine/capture.ts).
 export type Interaction = "load" | "scroll" | "hover" | "click";
-export type BrowserChoice = { executablePath: string; args?: string[] };
+export type BrowserChoice = {
+  executablePath: string;
+  args?: string[];
+  /** Widest frame to film. A small server CPU keeps up with more frames when each one is smaller. */
+  frameWidth?: number;
+};
 export type RecordOptions = {
   seconds: number;
   browser: BrowserChoice;
@@ -134,11 +139,12 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
       all.push({ data: ev.data, ts: ev.metadata.timestamp || 0, got: Date.now() / 1000 });
       cdp.send("Page.screencastFrameAck", { sessionId: ev.sessionId }).catch(() => {});
     });
+    const scale = Math.min(1, (opts.browser.frameWidth ?? width) / width);
     await cdp.send("Page.startScreencast", {
       format: "jpeg",
       quality: 72,
-      maxWidth: width,
-      maxHeight: height,
+      maxWidth: Math.round(width * scale),
+      maxHeight: Math.round(height * scale),
       everyNthFrame: 1,
     });
     // Some Linux Chromium builds (the one on our server among them) send only a frame or two from
