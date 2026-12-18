@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@marketing/components/ui/button";
@@ -10,11 +11,17 @@ import { setThemeWithoutTransition } from "@/lib/theme-switch";
 const iconBase =
     "h-[1.2rem] w-[1.2rem] text-primary transition-[transform,opacity,filter] duration-[200ms] ease-[cubic-bezier(0.2,0,0,1)]";
 
+const noop = () => () => {};
+
 export function ThemeToggle() {
     // resolvedTheme, not theme: the default is "system", so reading `theme`
     // meant a dark-OS user clicking the light icon actually got "dark".
     const { resolvedTheme, setTheme } = useTheme();
     const next = resolvedTheme === "dark" ? "light" : "dark";
+    // The server can't know the theme, so name the button neutrally until the
+    // client has rendered once. Otherwise every page logs a hydration mismatch.
+    const hydrated = useSyncExternalStore(noop, () => true, () => false);
+    const label = hydrated ? `Switch to ${next} mode` : "Switch theme";
 
     return (
         <Button
@@ -22,8 +29,8 @@ export function ThemeToggle() {
             variant="outline"
             size="icon"
             onClick={() => setThemeWithoutTransition(setTheme, next)}
-            aria-label={`Switch to ${next} mode`}
-            title={`Switch to ${next} mode`}
+            aria-label={label}
+            title={label}
             className="press cursor-pointer rounded-full h-8 w-8"
         >
             <Sun
