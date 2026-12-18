@@ -48,6 +48,8 @@ export type AnalyzeResult = {
 
 const image = (data: Buffer, mimeType = "image/jpeg"): Part => ({ type: "image", mimeType, data });
 const text = (t: string): Part => ({ type: "text", text: t });
+/** Small asks answer in a few seconds; one still silent after this has usually hung, so the next model starts too. */
+const QUICK_HEDGE_MS = 10_000;
 
 const focusBlock = (focus: string) => `
 
@@ -70,15 +72,24 @@ export async function analyze(input: AnalyzeInput): Promise<AnalyzeResult> {
   const client = createClient(input.keys, input.models);
   const ext = (videoPath.match(/\.([a-zA-Z0-9]+)$/)?.[1] || "mp4").toLowerCase();
   const runId = randomUUID();
+  const steps = client.usage.steps;
+  const timed = async <T>(step: string, work: () => Promise<T>): Promise<T> => {
+    const began = Date.now();
+    try {
+      return await work();
+    } finally {
+      steps[step] = (steps[step] ?? 0) + Date.now() - began;
+    }
+  };
 
-  const [bytes, duration, energy] = await Promise.all([
-    readFile(videoPath),
-    getDuration(videoPath),
-    motionEnergy(videoPath),
-  ]);
+  const [bytes, duration, energy] = await timed("probe", () =>
+    Promise.all([readFile(videoPath), getDuration(videoPath), motionEnergy(videoPath)]),
+  );
   const repeats: RepeatResult = energy ? detectRepeats(energy.samples, energy.spans) : { hint: null };
 
-  const stills = await grabStills(videoPath, pickKeyframeTimes(energy, duration, mode === "precision" ? 8 : 6), runId);
+  const stills = await timed("stills", () =>
+    grabStills(videoPath, pickKeyframeTimes(energy, duration, mode === "precision" ? 8 : 6), runId),
+  );
   let frames: ReturnType<typeof denseFrames> | undefined;
   const media: Part[] = [
     {
@@ -109,17 +120,22 @@ export async function analyze(input: AnalyzeInput): Promise<AnalyzeResult> {
     energyBlock;
 
   const ask = <T>(prompt: string, schema: object, opts: { noMedia?: boolean; effort?: Effort } = {}) =>
-    client.askJson<T>([...(opts.noMedia ? [] : media), text(prompt)], { schema, effort: opts.effort });
+    client.askJson<T>([...(opts.noMedia ? [] : media), text(prompt)], {
+      schema,
+      effort: opts.effort,
+      ...(opts.noMedia ? { hedgeMs: QUICK_HEDGE_MS } : {}),
+    });
 
-  let blueprint = await ask<Blueprint>(PROMPT + context, BLUEPRINT_SCHEMA);
+  let blueprint = await timed("blueprint", () => ask<Blueprint>(PROMPT + context, BLUEPRINT_SCHEMA));
   if (mode === "precision") {
-    blueprint = await ask<Blueprint>(
-      `${VERIFY_FINALIZE_PROMPT}${context}\n\nDraft Blueprint to verify & correct:\n${JSON.stringify(blueprint)}`,
-      BLUEPRINT_SCHEMA,
+    blueprint = await timed("verify", () =>
+      ask<Blueprint>(
+        `${VERIFY_FINALIZE_PROMPT}${context}\n\nDraft Blueprint to verify & correct:\n${JSON.stringify(blueprint)}`,
+        BLUEPRINT_SCHEMA,
+      ),
     );
-    if (energy && Array.isArray(blueprint.motion)) {
-      await checkMechanics(blueprint.motion, duration);
-    }
+    const motion = blueprint.motion;
+    if (energy && Array.isArray(motion)) await timed("mechanics", () => checkMechanics(motion, duration));
   }
   if (measured.length) blueprint.measured = measured;
 
@@ -145,6 +161,7 @@ export async function analyze(input: AnalyzeInput): Promise<AnalyzeResult> {
             effort: "low",
             maxOutputTokens: 4096,
             timeoutMs: 30_000,
+            hedgeMs: QUICK_HEDGE_MS,
           });
           if (applyMechanic(m, verdict) === "drop") drops.push(i);
         } catch (e) {
@@ -168,7 +185,7 @@ export async function analyze(input: AnalyzeInput): Promise<AnalyzeResult> {
           text(`In this UI screenshot, find the element each caption is about. Box the SMALLEST unit that matches the caption and visibly moves: an icon with its text is one unit, as is a button with its label or a small card. Never box the whole content area, list or screen unless the caption is explicitly about a full-width bar or the entire layout. Keep every box TIGHT. box_2d = [ymin,xmin,ymax,xmax] as integers 0-1000, normalized to the image's height and width. Leave out a caption whose element isn't visible.
 ${labels.map((l, i) => `${i}: ${l}`).join("\n")}`),
         ],
-        { models: FAST_MODELS, schema: LOCALIZE_SCHEMA, effort: "low", maxOutputTokens: 4096, timeoutMs: 30_000 },
+        { models: FAST_MODELS, schema: LOCALIZE_SCHEMA, effort: "low", maxOutputTokens: 4096, timeoutMs: 30_000, hedgeMs: QUICK_HEDGE_MS },
       );
       return labels.map((_, i) => {
         const box = boxes.find((b) => b.index === i)?.box_2d;
@@ -196,12 +213,12 @@ The clip is ${duration.toFixed(2)}s long. DETECTED MOTIONS — the SOURCE OF TRU
 ${JSON.stringify({ timeline: blueprint.timeline, motion: blueprint.motion })}
 ${together.length ? `\nSIMULTANEOUS LAYERS — one panel each, with a SEPARATE callout per layer:\n${together.map((g) => `• ${g.join(" + ")}`).join("\n")}\n` : ""}
 Build ONE panel per distinct event, in order, including low-energy but real ones, ending on the final resting state. Never two panels on one event.`;
-      plan = (await ask<{ frames?: PlanFrame[] }>(prompt, PLAN_SCHEMA, { noMedia: true, effort: "low" })).frames ?? [];
+      plan = (await timed("plan", () => ask<{ frames?: PlanFrame[] }>(prompt, PLAN_SCHEMA, { noMedia: true, effort: "low" }))).frames ?? [];
     } catch (e) {
       console.error("[engine] storyboard plan failed:", e);
     }
     try {
-      return await buildStoryboard(videoPath, { plan, timeline: blueprint.timeline, localize, rep: repeats });
+      return await timed("storyboard", () => buildStoryboard(videoPath, { plan, timeline: blueprint.timeline, localize: (p, l) => timed("localize", () => localize(p, l)), rep: repeats }));
     } catch (e) {
       console.error("[engine] storyboard failed:", e);
       return [];

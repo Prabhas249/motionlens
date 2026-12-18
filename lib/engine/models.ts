@@ -58,6 +58,10 @@ export type Usage = {
   /** Excludes models with no listed price (see `models`). */
   usd: number;
   models: Record<string, number>;
+  /** Every model attempt, in order: "model 23.4s ok" or "model 41.0s next". */
+  attempts: string[];
+  /** Wall time per pipeline step, ms. */
+  steps: Record<string, number>;
 };
 
 /** retry: same model again · next: another model now, this one maybe later · spent: not again this run */
@@ -106,8 +110,8 @@ export function createClient(keys: Keys, mainModels = MAIN_MODELS, budgetMs = 24
   // Give up while the caller can still refund: the platform kills the function at 300s.
   const deadline = Date.now() + budgetMs;
   const spent = new Set<string>(); // no quota or no access: pointless to ask again
-  const slow = new Set<string>(); // timed out once this run
-  const usage: Usage = { calls: 0, retries: 0, inTokens: 0, outTokens: 0, usd: 0, models: {} };
+  const slow = new Set<string>(); // timed out, or hung until another model answered, once this run
+  const usage: Usage = { calls: 0, retries: 0, inTokens: 0, outTokens: 0, usd: 0, models: {}, attempts: [], steps: {} };
 
   async function request<T>(parts: Part[], ask: Ask, schema: object | undefined, read: (text: string) => T): Promise<T> {
     const chain = (ask.models ?? mainModels).map((m) => ({ model: m, ...resolve(m, keys) })).filter((m) => m.apiKey);
@@ -133,10 +137,13 @@ export function createClient(keys: Keys, mainModels = MAIN_MODELS, budgetMs = 24
       let inFlight = 0;
       let settled = false;
       let hedge: ReturnType<typeof setTimeout> | undefined;
+      const running = new Map<symbol, { model: string; began: number }>();
       const finish = (done: () => void) => {
         if (settled) return;
         settled = true;
         clearTimeout(hedge);
+        // Still silent past the hedge when another answered: it hung. A model that hung tends to hang again.
+        for (const r of running.values()) if (Date.now() - r.began >= hedgeMs) slow.add(r.model);
         won.abort();
         done();
       };
@@ -147,11 +154,10 @@ export function createClient(keys: Keys, mainModels = MAIN_MODELS, budgetMs = 24
           const item = queue.shift()!;
           const { model } = item.link;
           if (spent.has(model)) continue;
-          if (item.round > 0) {
-            if (stopAt - Date.now() < 30_000) return undefined;
-            const others = queue.some((q) => !spent.has(q.link.model) && !slow.has(q.link.model));
-            if (slow.has(model) && others) continue;
-          }
+          if (item.round > 0 && stopAt - Date.now() < 30_000) return undefined;
+          // A model that hung once this run tends to hang again: ask it only when nothing else is left.
+          const others = queue.some((q) => !spent.has(q.link.model) && !slow.has(q.link.model));
+          if (slow.has(model) && others) continue;
           return item;
         }
         return undefined;
@@ -181,6 +187,13 @@ export function createClient(keys: Keys, mainModels = MAIN_MODELS, budgetMs = 24
         }
         inFlight++;
         armHedge();
+        const began = Date.now();
+        const self = Symbol(model);
+        running.set(self, { model, began });
+        const note = (how: string) => {
+          running.delete(self);
+          usage.attempts.push(`${model} ${((Date.now() - began) / 1000).toFixed(1)}s ${how}`);
+        };
         run({
           model: id,
           apiKey: apiKey!,
@@ -201,12 +214,15 @@ export function createClient(keys: Keys, mainModels = MAIN_MODELS, budgetMs = 24
               budget = Math.min(budget * 2, 64_000);
               throw new TruncatedError();
             }
+            running.delete(self);
             const answer = read(reply.text);
+            note(settled ? "late" : "ok");
             inFlight--;
             finish(() => resolveAnswer(answer));
           })
           .catch((e) => {
             inFlight--;
+            note(settled ? "cancelled" : e instanceof TruncatedError ? "truncated" : classify(e));
             if (settled) return; // a slower attempt, cancelled because another won
             last = e;
             const kind = classify(e);

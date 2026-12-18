@@ -6,6 +6,7 @@ export const RELEASES: Release[] = [
     date: "2026-12-18",
     title: "Measure without an account",
     items: [
+      { text: "Storyboards come back sooner: a model that stalls on a small step is passed over after 10 seconds instead of 35, and one that stalled once is asked last for the rest of the run.", pr: 63 },
       { text: "GSAP and other script-driven motion reads its true start: from values, durations and staggers now match what the code asked for, and pages animated only by script are no longer missed.", pr: 62 },
       { text: "When a page has animations that only play on scroll, the run says how many and suggests Scroll. Custom properties a script animates are measured too.", pr: 61 },
       { text: "Measuring a page shows its exact timings as soon as filming ends, with a copy button, while the blueprint is still being written.", pr: 56 },
