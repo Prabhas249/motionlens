@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { MARK_BOX, framePaths } from "@/lib/brand";
+import { MARK_BOX, markPath } from "@/lib/brand";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -49,7 +49,7 @@ export default function OgImage() {
             }}
           >
             <svg width="50" height={(50 * MARK_BOX.h) / MARK_BOX.w} viewBox={`0 0 ${MARK_BOX.w} ${MARK_BOX.h}`}>
-              <path fill="#fff" d={framePaths().join("")} />
+              <path fill="#fff" d={markPath()} />
             </svg>
           </div>
           <div style={{ fontSize: 44, fontWeight: 500, letterSpacing: -1.5, display: "flex" }}>MotionLens</div>
