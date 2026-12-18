@@ -15,6 +15,8 @@ const nextConfig = {
     // analyze_url records pages with headless chromium, then assembles the mp4
     // with ffmpeg — both binaries must ride along in the MCP function bundle.
     "/api/mcp": ["./node_modules/ffmpeg-static/**", "./node_modules/@sparticuz/chromium/**"],
+    // The dashboard films pages the same way.
+    "/api/record-url": ["./node_modules/ffmpeg-static/**", "./node_modules/@sparticuz/chromium/**"],
   },
 };
 export default nextConfig;

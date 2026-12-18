@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isSafeKey, r2DeletePrefix } from "../lib/r2";
-import { assertPublicUrl, UnsafeUrlError } from "../lib/safe-url";
+import { assertPublicUrl, normalizeUrl, UnsafeUrlError } from "../lib/safe-url";
 
 test("private, local and credentialed URLs are refused", async () => {
   for (const url of [
@@ -23,4 +23,10 @@ test("object keys can't escape their prefix", () => {
 
 test("a prefix delete must name exactly one user", async () => {
   for (const p of ["", "/", "clips/", "11111111-1111-1111-1111-111111111111"]) await assert.rejects(r2DeletePrefix(p));
+});
+
+test("a bare domain gets https, and a pasted localhost stays blocked", async () => {
+  assert.equal(normalizeUrl(" linear.app "), "https://linear.app");
+  assert.equal(normalizeUrl("http://example.com/x"), "http://example.com/x");
+  await assert.rejects(assertPublicUrl(normalizeUrl("localhost:3000")), UnsafeUrlError);
 });

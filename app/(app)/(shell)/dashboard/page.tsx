@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { AnalysisInput } from "@/components/analysis-input"
+import { EMPTY_DRAFT, MeasureComposer, type Draft } from "@/components/measure-composer"
+import { RunStatus, type Step } from "@/components/run-status"
+import type { MeasuredMotion } from "@/lib/engine/types"
 import {
   BlueprintView,
   type Blueprint,
@@ -39,13 +41,19 @@ export default function Page() {
   // Mode of the DISPLAYED result — snapshotted when a run starts / a saved
   // analysis loads. Flipping the input selector must not restyle the result.
   const [viewMode, setViewMode] = useState<Mode>("annotated")
-  const [phase, setPhase] = useState<"idle" | "uploading" | "analyzing" | "error">("idle")
+  const [phase, setPhase] = useState<"idle" | "recording" | "uploading" | "analyzing" | "error">("idle")
+  // The composer's contents live here so they survive a run and come back after an error.
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
+  // What the current run is working on, for the status screen.
+  const [run, setRun] = useState<{ kind: "url" | "file"; name: string; measured?: number; seconds?: number } | null>(null)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState("")
   const [storyboardLoading, setStoryboardLoading] = useState(false)
   const [clipUrl, setClipUrl] = useState<string | null>(null)
   const [analysisId, setAnalysisId] = useState<string | null>(null)
   const [savedCode, setSavedCode] = useState<Record<string, string>>({})
+  // A saved analysis is being fetched: show a quiet blank, not the composer, so nothing flashes.
+  const [opening, setOpening] = useState(false)
 
   // Run token: every new run/load/reset bumps it and aborts the in-flight
   // stream, and every async continuation checks it before touching state — so
@@ -75,6 +83,7 @@ export default function Page() {
   // storyboard streams straight from R2 (presigned framesUrl) and fills in.
   const loadAnalysis = useCallback(async (id: string) => {
     const run = beginRun()
+    setOpening(true)
     setBlueprint(null) // instant feedback: the view resets while it loads
     setFrames([])
     setClipUrl(null)
@@ -98,6 +107,7 @@ export default function Page() {
       setSavedCode(data.code && typeof data.code === "object" ? data.code : {})
       setError("")
       setPhase("idle")
+      setOpening(false)
       if (typeof data.framesUrl === "string") {
         setStoryboardLoading(true)
         fetch(data.framesUrl)
@@ -115,7 +125,8 @@ export default function Page() {
       }
     } catch {
       if (runRef.current !== run) return
-      setError("Couldn't open that analysis — it may have been deleted.")
+      setOpening(false)
+      setError("Couldn't open that analysis. It may have been deleted.")
       setPhase("error")
     }
   }, [beginRun])
@@ -133,7 +144,58 @@ export default function Page() {
     return () => window.removeEventListener("load-analysis", onLoad as EventListener)
   }, [loadAnalysis])
 
-  const busy = phase === "uploading" || phase === "analyzing"
+  const busy = phase === "recording" || phase === "uploading" || phase === "analyzing"
+
+  // Film a live page on the server, then analyze that film with the timings read from the page.
+  async function measureUrl(d: Draft) {
+    if (startingRef.current || busy) return
+    const token = beginRun()
+    startingRef.current = true
+    setOpening(false)
+    const host = d.url.trim().replace(/^https?:\/\//, "").replace(/\/$/, "")
+    const seconds = mode === "precision" ? 6 : 8
+    setBlueprint(null)
+    setFrames([])
+    setClipUrl(null)
+    setAnalysisId(null)
+    setSavedCode({})
+    setError("")
+    setStoryboardLoading(false)
+    setViewMode(mode)
+    setRun({ kind: "url", name: host, seconds })
+    setPhase("recording")
+    try {
+      const r = await fetch("/api/record-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: d.url,
+          interaction: d.interaction,
+          selector: d.selector.trim() || undefined,
+          viewport: d.viewport,
+          seconds,
+        }),
+      })
+      const data = await r.json().catch(() => ({}))
+      if (runRef.current !== token) return
+      if (!r.ok || !data.clipKey) throw new Error(data.error || "The page couldn't be filmed. Please try again.")
+      const measured = (Array.isArray(data.measured) ? data.measured : []) as MeasuredMotion[]
+      setRun({ kind: "url", name: host, seconds, measured: measured.length })
+      let shot: File | null = null
+      if (typeof data.screenshot === "string") {
+        const blob = await (await fetch(data.screenshot)).blob()
+        shot = new File([blob], "final.jpg", { type: "image/jpeg" })
+      }
+      if (runRef.current !== token) return
+      startingRef.current = false
+      void analyzeKey(data.clipKey, d.context, shot, measured, token)
+    } catch (e) {
+      if (runRef.current !== token) return
+      startingRef.current = false
+      setError(e instanceof Error ? e.message : "The page couldn't be filmed. Please try again.")
+      setPhase("error")
+    }
+  }
 
   async function analyze(file: File, context: string, screenshot?: File | null) {
     if (startingRef.current || busy) return // double-submit guard
@@ -144,7 +206,8 @@ export default function Page() {
     }
     const run = beginRun()
     startingRef.current = true
-    const sentMode = mode // snapshot — the selector can move on while we run
+    setOpening(false)
+    setRun({ kind: "file", name: file.name })
     setBlueprint(null)
     setFrames([])
     setClipUrl(null)
@@ -153,7 +216,7 @@ export default function Page() {
     setProgress(0)
     setError("")
     setStoryboardLoading(false)
-    setViewMode(sentMode)
+    setViewMode(mode)
     setPhase("uploading")
 
     // 1) Presigned upload straight to R2 — no size limit, real upload progress.
@@ -179,14 +242,21 @@ export default function Page() {
       return
     }
     if (runRef.current !== run) return
-    setPhase("analyzing")
+    startingRef.current = false
+    await analyzeKey(clipKey, context, screenshot ?? null, [], run)
+  }
 
-    // 2) Analyze by key — tiny body, streams the NDJSON result back.
+  // 2) Analyze a staged clip by key: tiny body, streams the NDJSON result back.
+  async function analyzeKey(clipKey: string, context: string, screenshot: File | null, measured: MeasuredMotion[], run: number) {
+    if (runRef.current !== run) return
+    startingRef.current = true
+    setPhase("analyzing")
     const form = new FormData()
     form.set("clipKey", clipKey)
-    form.set("mode", sentMode)
+    form.set("mode", mode)
     if (context.trim()) form.set("context", context.trim())
     if (screenshot) form.set("screenshot", screenshot)
+    if (measured.length) form.set("measured", JSON.stringify(measured))
 
     const xhr = new XMLHttpRequest()
     xhrRef.current = xhr
@@ -259,6 +329,7 @@ export default function Page() {
 
   function reset() {
     beginRun() // cancel any in-flight stream so it can't resurrect the view
+    setOpening(false)
     setBlueprint(null)
     setFrames([])
     setClipUrl(null)
@@ -266,6 +337,7 @@ export default function Page() {
     setSavedCode({})
     setError("")
     setStoryboardLoading(false)
+    setRun(null)
     setPhase("idle")
     window.history.replaceState(null, "", "/dashboard")
     window.dispatchEvent(new CustomEvent("analysis-active", { detail: { id: null } }))
@@ -279,19 +351,75 @@ export default function Page() {
     }).catch(() => {})
   }
 
+  // ---- run status: only steps that have really happened are ticked ----
+  function steps(): Step[] {
+    if (!run) return []
+    if (run.kind === "file") {
+      return [
+        { label: phase === "uploading" ? `Uploading ${run.name}` : `Uploaded ${run.name}`, detail: phase === "uploading" ? `${progress}%` : undefined, state: phase === "uploading" ? "now" : "done" },
+        { label: "Watching the clip and writing the blueprint", detail: "Timings from a film are estimates, usually within a frame or two.", state: phase === "analyzing" ? "now" : "next" },
+        { label: "Drawing the storyboard", state: "next" },
+      ]
+    }
+    const filmed = phase !== "recording"
+    return [
+      { label: filmed ? `Opened ${run.name} and filmed ${run.seconds}s` : `Opening ${run.name} and filming it`, state: filmed ? "done" : "now" },
+      {
+        label: filmed
+          ? run.measured
+            ? `Read ${run.measured} animation${run.measured === 1 ? "" : "s"} from the running page`
+            : "No CSS or script animations found, so timings come from the film"
+          : "Reading timings from the running page",
+        state: filmed ? "done" : "next",
+      },
+      { label: "Writing the blueprint", state: phase === "analyzing" ? "now" : "next" },
+      { label: "Drawing the storyboard", state: "next" },
+    ]
+  }
+
+  const composer = (
+    <MeasureComposer
+      draft={draft}
+      setDraft={setDraft}
+      mode={mode}
+      setMode={setMode}
+      error={phase === "error" ? error : ""}
+      onMeasureUrl={measureUrl}
+      onAnalyzeFile={(file, context) => void analyze(file, context)}
+    />
+  )
+
+  // Nothing open yet, or a run in flight: one calm column, no side panels.
+  if (!blueprint) {
+    return (
+      <div className="flex h-[calc(100dvh-6rem)] md:h-[calc(100dvh-7rem)]">
+        <main className="min-w-0 flex-1 overflow-hidden rounded-xl border bg-card">
+          {busy && run ? (
+            <RunStatus
+              title={run.kind === "url" ? `Measuring ${run.name}` : `Analyzing ${run.name}`}
+              steps={steps()}
+              note={viewMode === "precision" ? "Precision makes several passes, so it takes a minute or two." : "This usually takes under a minute."}
+            />
+          ) : opening ? null : (
+            composer
+          )}
+        </main>
+      </div>
+    )
+  }
+
   return (
     <>
       {/* Cap to viewport (sticky h-14 header + content padding) so the middle scrolls
           internally and the right column stays fixed instead of the whole page scrolling. */}
       <div className="flex h-[calc(100dvh-6rem)] gap-4 md:h-[calc(100dvh-7rem)]">
-        {/* MIDDLE — result only */}
         <main className="min-w-0 flex-1 overflow-hidden rounded-xl border bg-card">
           <BlueprintView
             blueprint={blueprint}
             frames={frames}
             mode={viewMode}
-            busy={busy}
-            phase={phase}
+            busy={false}
+            phase="idle"
             storyboardLoading={storyboardLoading}
             analysisId={analysisId}
             savedCode={savedCode}
@@ -300,32 +428,13 @@ export default function Page() {
           />
         </main>
 
-        {/* RIGHT — replay (if any) + analysis input + copilot */}
-        <aside className="flex w-[360px] shrink-0 flex-col gap-4 min-h-0">
+        {/* RIGHT — the original clip and the copilot for this analysis */}
+        <aside className="hidden w-[360px] shrink-0 flex-col gap-4 min-h-0 lg:flex">
           {clipUrl && (
             <div className="shrink-0 overflow-hidden rounded-xl border bg-card">
-              <div className="flex h-9 items-center justify-between border-b px-3">
-                <span className="font-mono text-[10px] uppercase text-muted-foreground">
-                  Original clip
-                </span>
-              </div>
-              <video
-                src={clipUrl}
-                controls
-                playsInline
-                className="max-h-56 w-full bg-black object-contain"
-              />
+              <video src={clipUrl} controls playsInline className="max-h-56 w-full bg-black object-contain" />
             </div>
           )}
-          <AnalysisInput
-            mode={mode}
-            setMode={setMode}
-            busy={busy}
-            phase={phase}
-            progress={progress}
-            error={error}
-            onAnalyze={analyze}
-          />
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border">
             {/* key: opening a different analysis resets the conversation, so the
                 copilot never answers about A while B is on screen */}
