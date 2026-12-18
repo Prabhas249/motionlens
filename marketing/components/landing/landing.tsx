@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { siteConfig } from "@marketing/lib/config";
 import { LINEAR_SAMPLE, shortEasing } from "@marketing/lib/linear-sample";
-import { HeroStage } from "./hero-stage";
+import { AppWindow } from "./app-window";
 import { Plate } from "./plate";
 import { UrlForm } from "./url-form";
 import { ClipCard, CopyCommand, type Clip } from "./client-bits";
@@ -16,11 +16,51 @@ const gap = "pt-[clamp(96px,12vw,168px)]";
 
 /* ───────────────────────── hero ───────────────────────── */
 
-export function Hero() {
+const AGENTS = [
+  { id: "claude", name: "Claude Code" },
+  { id: "cursor", name: "Cursor" },
+  { id: "openai", name: "Codex" },
+  { id: "windsurf", name: "Windsurf" },
+  { id: "githubcopilot", name: "GitHub Copilot" },
+  { id: "zedindustries", name: "Zed" },
+];
+
+/** Real npm downloads of the MCP server over the last month; hidden if npm doesn't answer. */
+async function mcpDownloads(): Promise<number | null> {
+  try {
+    const r = await fetch("https://api.npmjs.org/downloads/point/last-month/motionlens-mcp", { next: { revalidate: 86400 } });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { downloads?: number };
+    return typeof j.downloads === "number" && j.downloads > 0 ? j.downloads : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function Hero() {
+  const downloads = await mcpDownloads();
   return (
-    <section id="hero" className="overflow-x-clip pt-[clamp(36px,5vw,72px)]">
+    <section id="hero" className="overflow-x-clip pt-[clamp(32px,4.5vw,64px)]">
       <div className={`${wrap} flex flex-col items-center text-center`}>
-        <h1 className="text-balance text-[clamp(38px,5.2vw,68px)] font-medium leading-[1] tracking-[-0.05em]">
+        <ul aria-label="Works with" className="mb-7 flex flex-wrap justify-center gap-2">
+          {AGENTS.map((a) => (
+            <li
+              key={a.id}
+              title={a.name}
+              className="grid size-10 place-items-center rounded-[11px] bg-white shadow-[0_0_0_1px_rgb(15_23_80/0.08),0_1px_2px_rgb(15_23_80/0.06)]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/agents/${a.id}.svg`} alt={a.name} className="size-[18px] opacity-80" />
+            </li>
+          ))}
+        </ul>
+        {downloads ? (
+          <p className="-mt-3 mb-7 text-[13px] text-[#8a9096]">
+            Works in your editor. The MCP server was downloaded{" "}
+            <span className="tabular-nums text-[#0B0B0C]">{downloads.toLocaleString("en-US")}</span> times last month.
+          </p>
+        ) : null}
+        <h1 className="text-balance text-[clamp(38px,5vw,68px)] font-medium leading-[1] tracking-[-0.05em]">
           Every animation, measured.
           <span className="block text-[#9aa0a6]">Exact timings for your AI agent.</span>
         </h1>
@@ -31,19 +71,17 @@ export function Hero() {
         <UrlForm className="mt-8" />
       </div>
 
-      {/* The place: Muybridge's gallop, and the window stands in it. */}
-      <div className="relative mt-[clamp(28px,3.5vw,48px)]">
+      {/* The place: Muybridge's gallop, and the app stands in it. */}
+      <div className="relative mt-[clamp(24px,3vw,40px)]">
         <div className="pointer-events-none absolute inset-x-0 top-0 [mask-image:linear-gradient(to_bottom,transparent,black_9%,black_78%,transparent)]">
           <Plate className="max-sm:-ml-[45%] max-sm:w-[190%]" />
         </div>
-        <div className={`${wrap} relative pt-[clamp(150px,15vw,230px)]`}>
-          <div className="mx-auto max-w-[1080px]">
-            <HeroStage />
-          </div>
+        <div className="relative mx-auto w-full max-w-[1280px] px-[clamp(12px,3vw,40px)] pt-[clamp(140px,11vw,170px)]">
+          <AppWindow />
           <p className="mx-auto mt-6 max-w-[64ch] text-pretty text-center text-[14px] leading-[1.6] text-[#5d646a]">
-            In 1878 Eadweard Muybridge filmed a galloping horse, a frame every 1/25 of a second, to see how it really
-            moves. MotionLens does the same for interfaces. Above:{" "}
-            <span className="text-[#0B0B0C]">{LINEAR_SAMPLE.site}&apos;s page load, rebuilt from nothing but our numbers.</span>
+            A real run on {LINEAR_SAMPLE.site}: its own page load, and the {LINEAR_SAMPLE.measured} animations MotionLens read
+            while it played. In 1878 Muybridge filmed a horse 1/25 of a second at a time to see how it moves. We do it for
+            interfaces.
           </p>
         </div>
       </div>
