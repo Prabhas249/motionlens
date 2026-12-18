@@ -220,7 +220,7 @@ export function PixelGridShader({
   })
 
   const rafRef = useRef<number>(0)
-  const startTimeRef = useRef(Date.now())
+  const startTimeRef = useRef(0)
 
   useEffect(() => {
     stateRef.current = {
@@ -274,6 +274,7 @@ export function PixelGridShader({
 
     const render = () => {
       const s = stateRef.current
+      startTimeRef.current ||= Date.now()
       const elapsed = (Date.now() - startTimeRef.current) * 0.001 * s.speed
 
       const ps = Math.max(1, Math.floor(s.pxSize * dpr))
