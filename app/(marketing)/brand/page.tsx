@@ -1,21 +1,16 @@
 import type { Metadata } from "next";
 import { BrandMark } from "@/components/brand-mark";
-import { BRAND, MARK_BOX, TRAIL } from "@/lib/brand";
+import { BRAND, CURVE, CURVE_SOURCE } from "@/lib/brand";
 import { CopyColor } from "./copy-color";
 
 export const metadata: Metadata = {
   title: "Brand kit",
-  description: "The MotionLens mark, colours, type and files. Motion, caught in a lens.",
+  description: "The MotionLens mark, colours, type and files. The mark is a real easing curve, measured on linear.app.",
   alternates: { canonical: "/brand" },
 };
 
-// Where each part's label sits, as a share of the mark's width.
-const at = (x: number) => `${(x / MARK_BOX.w) * 100}%`;
-const parts = [
-  { x: TRAIL[0].x + TRAIL[0].w / 2, top: "Fast", bottom: "smeared" },
-  { x: TRAIL[1].x + TRAIL[1].w / 2, top: "Slowing", bottom: "shorter" },
-  { x: 46, top: "At rest", bottom: "measured" },
-];
+// Graph-editor coordinates of the mark inside its 64-unit box (see lib/brand.ts).
+const g = (x: number, y: number) => ({ left: `${((11 + x * 42) / 64) * 100}%`, top: `${((53 - y * 42) / 64) * 100}%` });
 
 const grounds = [
   { bg: BRAND.paper, fg: BRAND.ink, label: "Ink on paper" },
@@ -50,9 +45,9 @@ const say = "mt-4 max-w-[52ch] text-pretty text-[17px] leading-[1.55] text-[#5d6
 export default function BrandPage() {
   return (
     <main className="ml-[calc(50%-50vw)] w-screen bg-white pb-32 text-[#0B0B0C] [color-scheme:light]">
-      {/* The lens fills the right of the field, so the first thing you see is the mark at full scale, not a sticker. */}
+      {/* The mark at full scale, so the first thing you see is the curve itself. */}
       <section className="relative h-[min(92svh,820px)] min-h-[520px] overflow-hidden bg-[#2A48F0]">
-        <BrandMark className="absolute top-[42%] right-[-6vw] w-[min(86vw,1180px)] max-w-none -translate-y-1/2 text-white" />
+        <BrandMark className="absolute top-[8%] right-[4vw] h-[84%] w-auto text-white" />
         <h1 className={`${wrap} absolute inset-x-0 bottom-12 text-[clamp(48px,8vw,120px)] font-medium leading-[0.95] tracking-[-0.055em]`}>
           Brand kit
         </h1>
@@ -61,24 +56,18 @@ export default function BrandPage() {
       <div className={wrap}>
         <section className="grid items-center gap-12 pt-[clamp(80px,10vw,150px)] md:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <h2 className={h2}>Motion, caught in a lens</h2>
+            <h2 className={h2}>The mark is a measurement</h2>
             <p className={say}>
-              Read it left to right as one moving point. Fast, it smears into a long dash. Slowing, the dash gets
-              shorter. Then it comes to rest inside the lens, where MotionLens measures it.
+              It isn&apos;t a drawn swoosh. It is cubic-bezier({CURVE.join(", ")}), the easing MotionLens read from{" "}
+              {CURVE_SOURCE.site}&apos;s {CURVE_SOURCE.element} as it rose into place over {CURVE_SOURCE.duration}ms. Drawn
+              between its two handles, the way a motion designer&apos;s graph editor shows it.
             </p>
           </div>
-          <figure className="relative mx-auto w-full max-w-[560px] py-12">
-            <BrandMark className="w-full text-[#2A48F0]" />
-            {parts.map((p) => (
-              <div key={p.top} aria-hidden>
-                <span className="absolute top-0 -translate-x-1/2 text-[13px] font-medium" style={{ left: at(p.x) }}>
-                  {p.top}
-                </span>
-                <span className="absolute bottom-0 -translate-x-1/2 font-mono text-[12px] text-[#8a9096]" style={{ left: at(p.x) }}>
-                  {p.bottom}
-                </span>
-              </div>
-            ))}
+          <figure className="relative mx-auto aspect-square w-full max-w-[440px] font-mono text-[12px] tabular-nums">
+            <BrandMark className="absolute inset-0 size-full text-[#2A48F0]" />
+            <span className="absolute translate-x-14 -translate-y-2 text-[#8a9096]" style={g(0, 0)}>0ms</span>
+            <span className="absolute -translate-x-[calc(100%+56px)] -translate-y-2 text-[#8a9096]" style={g(1, 1)}>{CURVE_SOURCE.duration}ms</span>
+            <figcaption className="absolute inset-x-0 -bottom-8 text-center text-[#0B0B0C]">cubic-bezier({CURVE.join(", ")})</figcaption>
           </figure>
         </section>
 
@@ -88,14 +77,14 @@ export default function BrandPage() {
           <div className="mt-11 grid gap-3.5 md:grid-cols-[1.4fr_1fr]">
             <div className="grid min-h-[300px] place-items-center overflow-hidden rounded-[26px] bg-[#F4F3EF]">
               <span className="inline-flex items-center gap-[0.32em] text-[clamp(40px,6vw,84px)] font-medium tracking-[-0.045em]">
-                <BrandMark className="w-[1.35em]" />
+                <BrandMark tile className="size-[1.1em]" />
                 MotionLens
               </span>
             </div>
             <div className="relative grid min-h-[300px] place-items-center rounded-[26px] bg-[#F4F3EF]">
               <div className="flex items-end gap-8">
-                {[72, 40, 24, 18].map((s) => (
-                  <BrandMark key={s} style={{ width: s }} />
+                {[72, 40, 24, 16].map((s) => (
+                  <BrandMark key={s} tile style={{ width: s, height: s }} />
                 ))}
               </div>
               <small className="absolute bottom-5 left-6 text-[14px] text-[#5d646a]">Holds its shape down to 16 pixels</small>
@@ -113,7 +102,7 @@ export default function BrandPage() {
                 style={{ background: g.bg, color: g.fg, boxShadow: g.ring ? "inset 0 0 0 1px rgb(0 0 0 / 0.08)" : undefined }}
               >
                 <span className="inline-flex items-center gap-3 text-[30px] font-medium tracking-[-0.04em]">
-                  <BrandMark className="w-[54px]" />
+                  <BrandMark className="size-[40px]" />
                   MotionLens
                 </span>
                 <small className="absolute bottom-5 left-6 text-[14px] opacity-70">{g.label}</small>
@@ -149,17 +138,17 @@ export default function BrandPage() {
         </section>
 
         <section className="pt-[clamp(80px,10vw,150px)]">
-          <h2 className={h2}>It moves the way it reads</h2>
+          <h2 className={h2}>It draws its own easing</h2>
           <p className={say}>
-            The dashes stream in and the dot settles into the lens, once every 1.6 seconds. It is the loading state
-            everywhere in the product. It never spins.
+            While something is measured, the curve draws itself with the very easing it pictures, then the end dot lands.
+            It is the loading state everywhere in the product. It never spins.
           </p>
           <div className="mt-11 grid gap-3.5 sm:grid-cols-2">
             <div className="grid min-h-[300px] place-items-center rounded-[26px] bg-[#0B0B0C] text-white">
-              <BrandMark playing className="w-[180px]" />
+              <BrandMark playing className="size-[180px]" />
             </div>
             <div className="grid min-h-[300px] place-items-center rounded-[26px] bg-[#2A48F0] text-white">
-              <BrandMark playing className="w-[180px]" />
+              <BrandMark playing className="size-[180px]" />
             </div>
           </div>
         </section>

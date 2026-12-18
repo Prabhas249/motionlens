@@ -1,9 +1,9 @@
-// The MotionLens mark: motion, caught in a lens.
+// The MotionLens mark: an easing curve between its two handles, the way a
+// motion designer's graph editor draws it.
 //
-// Left to right it is one moving point. The long dash is the point moving
-// fast (a fast thing smears), the short dash is it slowing down, and the dot
-// is where it comes to rest, inside the lens. That's the product: motion goes
-// in, and a measured moment comes out.
+// It is not a drawn swoosh. The curve is cubic-bezier(0.23, 1, 0.32, 1), the
+// easing MotionLens read from linear.app's app screenshot (850ms, 1600ms) on
+// 18 Dec 2026. The dots are where the motion starts and where it comes to rest.
 //
 // Everything is computed here so the SVG files, the React mark, the favicon
 // and the social images can never drift apart.
@@ -17,50 +17,41 @@ export const BRAND = {
 
 const n = (v: number) => +v.toFixed(3);
 
-const H = 8; // dash thickness
-const LENS = { cx: 46, cy: 14, outer: 14, inner: 8.5, dot: 5 };
-/** The trail, fastest first: each dash is shorter because the point is slower. */
-export const TRAIL = [
-  { x: 0, w: 15 },
-  { x: 19, w: 9 },
-] as const;
+/** The measured easing the mark is drawn from. */
+export const CURVE = [0.23, 1, 0.32, 1] as const;
+export const CURVE_SOURCE = { site: "linear.app", element: "app screenshot", start: 850, duration: 1600 };
 
-const pill = (x: number, w: number) => {
-  const r = H / 2;
-  const y = LENS.cy - r;
-  return `M${n(x + r)} ${y}h${n(w - H)}a${r} ${r} 0 0 1 0 ${H}h${n(-(w - H))}a${r} ${r} 0 0 1 0 ${-H}Z`;
-};
-// Outer edge anticlockwise, inner edge clockwise, so the ring has a hole under either fill rule.
-const disc = (r: number, sweep: 0 | 1) =>
-  `M${n(LENS.cx - r)} ${LENS.cy}a${r} ${r} 0 1 ${sweep} ${n(r * 2)} 0a${r} ${r} 0 1 ${sweep} ${n(-r * 2)} 0Z`;
+const BOX = 64;
+const PAD = 11; // where the curve starts and ends, from the edges
+const SPAN = BOX - PAD * 2;
+export const STROKE = 7.5;
+const DOT = 5.75;
 
-/** The mark in parts, in a `0 0 60 28` box: the trail dashes, the lens ring and the dot. */
-export function markParts(): { trail: string[]; lens: string; dot: string } {
+const at = (x: number, y: number) => `${n(PAD + x * SPAN)} ${n(BOX - PAD - y * SPAN)}`;
+const disc = (cx: number, cy: number, r: number) => `M${n(cx - r)} ${n(cy)}a${r} ${r} 0 1 0 ${n(r * 2)} 0a${r} ${r} 0 1 0 ${n(-r * 2)} 0Z`;
+
+/** The mark in parts, in a `0 0 64 64` box: the curve (a stroke) and the two end dots (fills). */
+export function markParts(): { curve: string; start: string; end: string } {
+  const [x1, y1, x2, y2] = CURVE;
   return {
-    trail: TRAIL.map((t) => pill(t.x, t.w)),
-    lens: disc(LENS.outer, 0) + disc(LENS.inner, 1),
-    dot: disc(LENS.dot, 0),
+    curve: `M${at(0, 0)}C${at(x1, y1)} ${at(x2, y2)} ${at(1, 1)}`,
+    start: disc(PAD, BOX - PAD, DOT),
+    end: disc(BOX - PAD, PAD, DOT),
   };
 }
 
-/** The whole mark as one path. */
-export function markPath(): string {
+/** SVG markup for the mark in one colour (no outer <svg>). */
+export function markInner(color: string): string {
   const p = markParts();
-  return p.trail.join("") + p.lens + p.dot;
+  return `<path d="${p.curve}" fill="none" stroke="${color}" stroke-width="${STROKE}" stroke-linecap="round"/><path d="${p.start}${p.end}" fill="${color}"/>`;
 }
 
-export const MARK_BOX = { w: LENS.cx + LENS.outer, h: LENS.cy * 2 }; // 60 × 28
+export const MARK_BOX = { w: BOX, h: BOX };
 
-/** The mark as an SVG document. `square` centres it in a 64×64 tile with an optional background. */
-export function markSvg({ color = BRAND.ink, bg, square = false, radius = 14 }: { color?: string; bg?: string; square?: boolean; radius?: number } = {}): string {
-  if (!square) {
-    const d = markPath();
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${MARK_BOX.w} ${MARK_BOX.h}"><path fill="${color}" d="${d}"/></svg>`;
-  }
-  const size = 64;
-  const scale = 46 / MARK_BOX.w;
-  const tx = (size - MARK_BOX.w * scale) / 2;
-  const ty = (size - MARK_BOX.h * scale) / 2;
+/** The mark as an SVG document. `square` puts it on a 64×64 tile with an optional background. */
+export function markSvg({ color = BRAND.ink, bg, square = false, radius = 15 }: { color?: string; bg?: string; square?: boolean; radius?: number } = {}): string {
+  if (!square) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${markInner(color)}</svg>`;
   const back = bg ? `<rect width="64" height="64" rx="${radius}" fill="${bg}"/>` : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${back}<path transform="translate(${n(tx)} ${n(ty)}) scale(${n(scale)})" fill="${color}" d="${markPath()}"/></svg>`;
+  // On a tile the mark sits at 64% so the corners keep their air.
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${back}<g transform="translate(11.52 11.52) scale(0.64)">${markInner(color)}</g></svg>`;
 }

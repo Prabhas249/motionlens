@@ -19,7 +19,7 @@ export function RunStatus({ title, steps, note }: { title: string; steps: Step[]
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 py-12">
       <div className="w-full max-w-[420px]">
-        <BrandMark playing className="w-14 text-primary" />
+        <BrandMark playing className="size-12 text-primary" />
         <h2 className="mt-6 truncate text-[22px] font-medium leading-[1.15] tracking-[-0.025em]">{title}</h2>
         <ol className="mt-6 space-y-3" aria-live="polite">
           {steps.map((s) => (

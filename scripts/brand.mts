@@ -1,20 +1,18 @@
-// Writes every brand file in public/brand from the geometry in lib/brand.ts.
+// Writes every brand file in public/brand (and the favicon) from the geometry in lib/brand.ts.
 // Run: npm run brand (.mts for top-level await)
 import { mkdir, writeFile } from "node:fs/promises";
 import sharp from "sharp";
-import { BRAND, MARK_BOX, markPath, markSvg } from "../lib/brand";
+import { BRAND, markInner, markSvg } from "../lib/brand";
 
 const OUT = "public/brand";
-const d = markPath();
 
-/** A field of colour with the mark placed at (x, y) and `width` wide. */
-function field(w: number, h: number, bg: string, color: string, mw: number, x: number, y: number) {
-  const s = mw / MARK_BOX.w;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${bg}"/><path transform="translate(${x} ${y}) scale(${s})" fill="${color}" d="${d}"/></svg>`;
+/** A field of colour with the 64-unit mark drawn `size` wide with its top-left at (x, y). */
+function field(w: number, h: number, bg: string, color: string, size: number, x: number, y: number) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${bg}"/><g transform="translate(${x} ${y}) scale(${size / 64})">${markInner(color)}</g></svg>`;
 }
 const centred = (w: number, h: number, bg: string, color: string, share: number) => {
-  const mw = w * share;
-  return field(w, h, bg, color, mw, (w - mw) / 2, (h - (mw * MARK_BOX.h) / MARK_BOX.w) / 2);
+  const s = Math.min(w, h) * share;
+  return field(w, h, bg, color, s, (w - s) / 2, (h - s) / 2);
 };
 
 const svgs: Record<string, string> = {
@@ -24,12 +22,12 @@ const svgs: Record<string, string> = {
   "app-icon.svg": markSvg({ square: true, color: BRAND.white, bg: BRAND.blue }),
 };
 const pngs: Record<string, string> = {
-  "app-icon-1024.png": centred(1024, 1024, BRAND.blue, BRAND.white, 0.69),
-  "avatar.png": centred(800, 800, BRAND.blue, BRAND.white, 0.62),
-  "avatar-ink.png": centred(800, 800, BRAND.ink, BRAND.white, 0.62),
-  // Big, right of centre: the X profile picture covers the bottom-left corner.
-  "x-header.png": field(1500, 500, BRAND.blue, BRAND.white, 860, 500, 250 - (860 * MARK_BOX.h) / MARK_BOX.w / 2),
-  "linkedin-cover.png": field(1584, 396, BRAND.blue, BRAND.white, 660, 780, 198 - (660 * MARK_BOX.h) / MARK_BOX.w / 2),
+  "app-icon-1024.png": centred(1024, 1024, BRAND.blue, BRAND.white, 0.62),
+  "avatar.png": centred(800, 800, BRAND.blue, BRAND.white, 0.56),
+  "avatar-ink.png": centred(800, 800, BRAND.ink, BRAND.white, 0.56),
+  // Big and right of centre: the X profile picture covers the bottom-left corner.
+  "x-header.png": field(1500, 500, BRAND.blue, BRAND.white, 380, 1500 - 380 - 170, 60),
+  "linkedin-cover.png": field(1584, 396, BRAND.blue, BRAND.white, 300, 1584 - 300 - 170, 48),
 };
 
 await mkdir(OUT, { recursive: true });

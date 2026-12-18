@@ -25,9 +25,7 @@ export function Footer() {
             <div className="flex flex-col p-10 md:flex-row md:items-start md:justify-between">
                 <div className="mx-0 flex max-w-xs flex-col items-start justify-start gap-y-5">
                     <Link href="/" className="flex items-center gap-2.5">
-                        <span className="flex size-7 items-center justify-center rounded-lg bg-[#2A48F0] text-white shadow-sm">
-                            <MotionLensLogo className="w-[19px]" animated={false} />
-                        </span>
+                        <MotionLensLogo className="size-7" animated={false} tile />
                         <span className="text-[17px] font-medium tracking-[-0.035em] text-foreground">MotionLens</span>
                     </Link>
                     <p className="font-medium tracking-tight text-muted-foreground">

@@ -234,7 +234,7 @@ export function BlueprintView({
           {storyboardLoading && frames.length === 0 && (
             <Section title="Storyboard">
               <div className="mb-3 flex items-center gap-2.5 text-[13px] text-muted-foreground">
-                <BrandMark playing className="w-6 text-primary" /> Drawing the storyboard
+                <BrandMark playing className="size-5 text-primary" /> Drawing the storyboard
               </div>
               <div className="flex gap-3 overflow-x-auto pb-2">
                 {[0, 1, 2].map((i) => (
@@ -436,7 +436,7 @@ export function BlueprintView({
               </div>
               {genning && !code && (
                 <div className="flex items-center gap-2.5 rounded-xl border p-4 text-[13px] text-muted-foreground">
-                  <BrandMark playing className="w-6 text-primary" /> Writing {framework} code
+                  <BrandMark playing className="size-5 text-primary" /> Writing {framework} code
                 </div>
               )}
               {codeError && <p className="text-xs text-red-400" role="alert">{codeError}</p>}

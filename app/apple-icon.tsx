@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
-import { BRAND, MARK_BOX, markPath } from "@/lib/brand";
+import { BRAND, STROKE, markParts } from "@/lib/brand";
+
+const P = markParts();
 
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
@@ -9,8 +11,9 @@ export default function AppleIcon() {
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: BRAND.blue }}>
-        <svg width="124" height={(124 * MARK_BOX.h) / MARK_BOX.w} viewBox={`0 0 ${MARK_BOX.w} ${MARK_BOX.h}`}>
-          <path fill="#fff" d={markPath()} />
+        <svg width="112" height="112" viewBox="0 0 64 64">
+          <path d={P.curve} fill="none" stroke="#fff" strokeWidth={STROKE} strokeLinecap="round" />
+          <path d={P.start + P.end} fill="#fff" />
         </svg>
       </div>
     ),

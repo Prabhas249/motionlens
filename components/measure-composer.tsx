@@ -182,7 +182,7 @@ export function MeasureComposer({
       }}
     >
       <form onSubmit={submit} className="w-full max-w-[640px]">
-        <BrandMark className="mb-6 w-10 text-primary" />
+        <BrandMark tile className="mb-6 size-10" />
         <h1 className="text-balance text-[28px] font-medium leading-[1.1] tracking-[-0.03em]">What should we measure?</h1>
         <p className="mt-2 max-w-[52ch] text-pretty text-[15px] leading-[1.55] text-muted-foreground">
           Paste a page and we film it while reading the real durations, easings and delays from the running code.
