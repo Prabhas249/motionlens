@@ -62,6 +62,25 @@ async function blockPrivateHosts(page: Page) {
   });
 }
 
+/** Where filming failed, so the caller can say what went wrong in plain words. */
+export type RecordStage = "launch" | "load" | "element" | "still" | "encode";
+export class RecordError extends Error {
+  constructor(
+    readonly stage: RecordStage,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = "RecordError";
+  }
+}
+const at = async <T>(stage: RecordStage, step: () => Promise<T>): Promise<T> => {
+  try {
+    return await step();
+  } catch (e) {
+    throw e instanceof RecordError ? e : new RecordError(stage, e);
+  }
+};
+
 export async function recordUrl(url: string, opts: RecordOptions): Promise<Recording> {
   const { seconds, interaction = "load", selector, mobile = false, allowPrivate = false } = opts;
   const width = mobile ? 390 : 1440;
@@ -71,12 +90,14 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
   const dir = await mkdtemp(join(tmpdir(), "mlrec-"));
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
   try {
-    browser = await puppeteer.launch({
-      executablePath: opts.browser.executablePath,
-      args: [...(opts.browser.args ?? []), "--hide-scrollbars", "--mute-audio"],
-      headless: true,
-      defaultViewport: { width, height, isMobile: mobile, hasTouch: mobile },
-    });
+    browser = await at("launch", () =>
+      puppeteer.launch({
+        executablePath: opts.browser.executablePath,
+        args: [...(opts.browser.args ?? []), "--hide-scrollbars", "--mute-audio"],
+        headless: true,
+        defaultViewport: { width, height, isMobile: mobile, hasTouch: mobile },
+      }),
+    );
     const page = await browser.newPage();
     // The page (and anything it redirects to or embeds) may only reach public
     // http(s) hosts — never localhost, the metadata address or a private network.
@@ -101,7 +122,7 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
       everyNthFrame: 1,
     });
     // Filming starts before navigation, so the first frames of an entrance are never lost.
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25000 });
+    await at("load", () => page.goto(url, { waitUntil: "domcontentloaded", timeout: 25000 }));
 
     let clipStart: number; // epoch ms
     if (interaction === "load") {
@@ -120,7 +141,7 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     } else {
       await new Promise((r) => setTimeout(r, 2500)); // let the entrance finish first
       const target = interaction === "scroll" ? null : await page.$(selector || "a, button");
-      if (interaction !== "scroll" && !target) throw new Error(`Nothing on the page matches "${selector}".`);
+      if (interaction !== "scroll" && !target) throw new RecordError("element", `Nothing on the page matches "${selector}".`);
       await target?.scrollIntoView();
       await new Promise((r) => setTimeout(r, 300));
       clipStart = Date.now();
@@ -170,7 +191,7 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
       console.warn("[record] couldn't read the page's animations:", e);
     }
     if (opts.measureOnly) return { video: Buffer.alloc(0), measured, final };
-    if (frames.length < 5) throw new Error("The page produced almost no visual changes to record.");
+    if (frames.length < 5) throw new RecordError("still", "The page produced almost no visual changes to record.");
 
     // Assemble with real per-frame durations (concat demuxer).
     const lines: string[] = [];
@@ -183,13 +204,15 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     lines.push(`file 'f${String(frames.length - 1).padStart(4, "0")}.jpg'`); // concat quirk: repeat last
     await writeFile(join(dir, "list.txt"), lines.join("\n"));
     const out = join(dir, "rec.mp4");
-    await pexecFile(FFMPEG, [
-      "-y", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"),
-      "-t", String(seconds),
-      "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
-      "-c:v", "libx264", "-crf", "23", "-preset", "veryfast",
-      "-movflags", "+faststart", "-an", out,
-    ]);
+    await at("encode", () =>
+      pexecFile(FFMPEG, [
+        "-y", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"),
+        "-t", String(seconds),
+        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+        "-c:v", "libx264", "-crf", "23", "-preset", "veryfast",
+        "-movflags", "+faststart", "-an", out,
+      ]),
+    );
     return { video: await readFile(out), measured, final };
   } finally {
     if (browser) await browser.close().catch(() => {});
