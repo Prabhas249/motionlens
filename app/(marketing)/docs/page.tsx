@@ -1,148 +1,200 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PageShell, Section } from "@marketing/components/page-shell";
+import { DocsShell, DocsTable, type DocsSection } from "@marketing/components/docs-shell";
+import { CopyCommand } from "@marketing/components/landing/client-bits";
 
 export const metadata: Metadata = {
-    title: "Documentation",
-    description:
-        "How MotionLens turns a UI animation into an agent-ready Motion Blueprint — modes, the Blueprint format, and the MCP server.",
+  title: "Documentation",
+  description:
+    "How to measure a live page or a recording with MotionLens, what a Motion Blueprint contains, code export, the MCP server and running it yourself.",
+  alternates: { canonical: "/docs" },
 };
 
-export default function DocsPage() {
-    return (
-        <PageShell
-            eyebrow="Documentation"
-            title="Turn any animation into a Motion Blueprint"
-            intro="MotionLens watches a UI animation and hands your AI coding agent a precise, framework-agnostic description it can build from — trigger, sequence, timing, easing, and feel."
-        >
-            <Section title="Quickstart">
-                <p>Three steps, about a minute:</p>
-                <ol className="ml-5 list-decimal space-y-1">
-                    <li>
-                        Open the dashboard. No account needed: you start with{" "}
-                        <strong className="text-foreground">5 free credits</strong>. Sign in to keep your history.
-                    </li>
-                    <li>
-                        Drop in a short clip (MP4/MOV/GIF) of the animation you want, or paste
-                        a link and let the recorder capture it.
-                    </li>
-                    <li>
-                        Pick a mode and hit <strong className="text-foreground">Analyze</strong>.
-                        You get a Motion Blueprint you can copy straight into Claude Code, Cursor,
-                        or any agent.
-                    </li>
-                </ol>
-            </Section>
+const SECTIONS: DocsSection[] = [
+  { id: "start", title: "Quick start" },
+  { id: "live", title: "Measure a live page" },
+  { id: "recording", title: "Measure a recording" },
+  { id: "blueprint", title: "What you get back" },
+  { id: "code", title: "Code export" },
+  { id: "mcp", title: "Use it from your editor" },
+  { id: "credits", title: "Credits and accounts" },
+  { id: "self-host", title: "Run it yourself" },
+];
 
-            <Section title="Analysis modes">
-                <p>Each mode trades depth for credits — pick per clip:</p>
-                <ul className="ml-5 list-disc space-y-2">
-                    <li>
-                        <strong className="text-foreground">Standard</strong> (2 credits) — the
-                        full Blueprint (summary, timeline, per-element motion) plus a captioned
-                        storyboard of key frames so you (and multimodal agents) can see the
-                        motion, not just read it. Best for most clips.
-                    </li>
-                    <li>
-                        <strong className="text-foreground">Precision</strong> (3 credits) — runs
-                        an extra geometry pass that disambiguates tricky mechanics (scale vs. slide
-                        vs. camera-pan) for the highest-fidelity spec.
-                    </li>
-                </ul>
-            </Section>
+const HOSTED = `claude mcp add --transport http motionlens https://motionlens.dev/api/mcp \\
+  --header "Authorization: Bearer YOUR_API_KEY"`;
+const LOCAL = `claude mcp add motionlens --env MOTIONLENS_API_KEY=YOUR_API_KEY \\
+  -- npx -y motionlens-mcp`;
+const SELF = `git clone https://github.com/Prabhas249/motionlens
+cd motionlens && npm install
+cp .env.local.example .env.local   # add GEMINI_API_KEY
+npm run dev                        # http://localhost:3000`;
 
-            <Section title="The Motion Blueprint">
-                <p>
-                    Every analysis returns one structured Blueprint. It&apos;s framework-agnostic —
-                    the same spec works for React, React Native, Flutter, SwiftUI, or Jetpack
-                    Compose:
-                </p>
-                <pre className="overflow-x-auto rounded-lg border border-border bg-[#0b0b0c] p-4 font-mono text-[12px] leading-relaxed text-neutral-300">
-                    {`{
-  "summary": "one plain-English sentence",
+const BLUEPRINT = `{
+  "summary": "one plain sentence",
   "trigger": "load | scroll | hover | tap | other",
-  "elements": ["short names of the elements"],
-  "timeline": [{ "t": "0.0s", "event": "what happens" }],
+  "timeline": [{ "t": "0.85s", "event": "the app screenshot rises in" }],
   "motion": [{
-    "element": "which element",
-    "change": "fade | slide | scale | blur | ...",
-    "from": "start state", "to": "end state",
-    "duration_ms": 300, "easing": "ease-out",
-    "stagger_ms": 60, "direction": "up|down|in|out|none"
+    "element": "app screenshot", "change": "slide + fade + blur",
+    "from": "translateY(48px), blur(6px)", "to": "none",
+    "start_ms": 850, "duration_ms": 1600,
+    "easing": "cubic-bezier(0.23, 1, 0.32, 1)", "stagger_ms": 0
   }],
-  "feel": ["smooth", "springy", "premium"],
-  "agent_prompt": "ready-to-paste instruction for a coding agent",
+  "measured": [{
+    "element": "div.frame", "source": "css-animation",
+    "property": "translate", "from": "0px 48px", "to": "none",
+    "start_ms": 850, "duration_ms": 1600,
+    "easing": "cubic-bezier(0.23, 1, 0.32, 1)", "iterations": 1
+  }],
+  "feel": ["calm", "premium"],
+  "blind_spots": ["what the film could not show"],
+  "agent_prompt": "ready-to-paste instructions for a coding agent",
   "confidence": "high | medium | low"
-}`}
-                </pre>
-                <p>
-                    Honest promise: a Blueprint gets your agent ~85–90% of the way there — you
-                    tweak the last bit of feel. It&apos;s not a pixel-perfect clone.
-                </p>
-            </Section>
+}`;
 
-            <Section title="Use it with your agent">
-                <p>
-                    Hit <strong className="text-foreground">Copy Blueprint</strong> and paste it
-                    into your agent&apos;s chat, or use the built-in agent prompt. Tell the agent to
-                    &quot;preserve the feel over exact pixels&quot; and it will implement the motion
-                    in your stack.
-                </p>
-            </Section>
+export default function DocsPage() {
+  return (
+    <DocsShell
+      title="MotionLens docs"
+      intro="Measure any UI animation, from a live page or a screen recording, and hand the exact timings to your AI agent. Everything here works without an account."
+      sections={SECTIONS}
+    >
+      <section>
+        <h2 id="start">Quick start</h2>
+        <ol>
+          <li>
+            Open the <Link href="/dashboard">dashboard</Link>. No account needed: a guest gets 5 free credits.
+          </li>
+          <li>
+            Paste a page address, like <code>linear.app</code>, and press <strong>Measure</strong>. Or drop a screen
+            recording below the field.
+          </li>
+          <li>
+            In about a minute you get the measured timings, a storyboard and a prompt. Copy the prompt or export code
+            for your agent.
+          </li>
+        </ol>
+        <p>Sign in with Google any time to keep your history and make an API key. Runs you made as a guest stay with you.</p>
+      </section>
 
-            <Section title="MCP server">
-                <p>
-                    MotionLens runs as an MCP server, so your agent can analyze motion without
-                    leaving the editor. Once connected, two tools are available —{" "}
-                    <code className="rounded bg-muted px-1.5 py-0.5 text-[13px]">analyze_video</code>{" "}
-                    and{" "}
-                    <code className="rounded bg-muted px-1.5 py-0.5 text-[13px]">analyze_url</code>.
-                    See the{" "}
-                    <Link href="/api-reference" className="font-medium text-[#2A48F0] hover:underline">
-                        API Reference
-                    </Link>{" "}
-                    for parameters and response shapes.
-                </p>
-                <p>
-                    Two ways to connect. <strong className="text-foreground">Hosted</strong> — nothing
-                    installed, best for Claude Code and any client that speaks HTTP:
-                </p>
-                <pre className="overflow-x-auto rounded-lg border border-border bg-[#0b0b0c] p-4 font-mono text-[12px] leading-relaxed text-neutral-300">
-                    {`claude mcp add --transport http motionlens https://motionlens.dev/api/mcp \\
-  --header "Authorization: Bearer YOUR_API_KEY"`}
-                </pre>
-                <p>
-                    <strong className="text-foreground">Local</strong> — for editors that only speak
-                    stdio, or when the clip is a file on disk rather than a URL:
-                </p>
-                <pre className="overflow-x-auto rounded-lg border border-border bg-[#0b0b0c] p-4 font-mono text-[12px] leading-relaxed text-neutral-300">
-                    {`claude mcp add motionlens --env MOTIONLENS_API_KEY=YOUR_API_KEY \\
-  -- npx -y motionlens-mcp`}
-                </pre>
-                <p>
-                    Both need a key from <strong className="text-foreground">MCP</strong> in the app
-                    sidebar. The local package is{" "}
-                    <a
-                        href="https://www.npmjs.com/package/motionlens-mcp"
-                        className="font-medium text-[#2A48F0] hover:underline"
-                    >
-                        motionlens-mcp
-                    </a>{" "}
-                    on npm; it installs Chromium on the first live-URL recording, not at install time.
-                </p>
-            </Section>
+      <section>
+        <h2 id="live">Measure a live page</h2>
+        <p>
+          MotionLens opens the page in a real browser, films it, and reads the animations from the running code while
+          they play. These numbers are exact, not estimated.
+        </p>
+        <DocsTable
+          head={["What it reads", "Examples"]}
+          rows={[
+            ["CSS animations", <code key="a">@keyframes</code>],
+            ["CSS transitions", <code key="t">transition: transform 300ms …</code>],
+            ["Web Animations API", <code key="w">element.animate()</code>],
+            ["Styles a script changes frame by frame", "GSAP, Framer Motion, hand-written requestAnimationFrame"],
+          ]}
+        />
+        <h3>What to film</h3>
+        <ul>
+          <li>
+            <strong>Page load</strong>: the entrance and anything that plays on its own.
+          </li>
+          <li>
+            <strong>Scroll</strong>: scrolls slowly down the page to catch reveals.
+          </li>
+          <li>
+            <strong>Hover</strong> and <strong>Click</strong>: on the element you name with a CSS selector, like{" "}
+            <code>nav a:first-child</code>.
+          </li>
+        </ul>
+        <p>
+          Desktop films at 1440×900, Phone at 390×844. Only public pages can be measured. Motion drawn on a canvas or in
+          WebGL has no code to read, so it is estimated from the film and marked that way.
+        </p>
+      </section>
 
-            <Section title="Credits & plans">
-                <p>
-                    Analyses cost credits by mode (Standard 2 · Precision 3). Free includes 5 credits, Pro is
-                    $9/mo for 150, Studio is $19/mo for 300. Refunds are automatic if an analysis
-                    fails. See{" "}
-                    <Link href="/#pricing" className="font-medium text-[#2A48F0] hover:underline">
-                        pricing
-                    </Link>{" "}
-                    for the full breakdown.
-                </p>
-            </Section>
-        </PageShell>
-    );
+      <section>
+        <h2 id="recording">Measure a recording</h2>
+        <p>
+          For apps and prototypes you can&apos;t link to. Drop an mp4, mov or webm: up to 30 seconds in Standard, 10 in
+          Precision. A model watches the film frame by frame and writes the timings it sees. These are careful
+          estimates, and each analysis says how confident it is and what it could not see.
+        </p>
+        <p>Tip: record at 60 fps, crop to the part that moves, and keep the cursor still.</p>
+      </section>
+
+      <section>
+        <h2 id="blueprint">What you get back</h2>
+        <p>
+          Every run returns a Motion Blueprint: a summary, a timeline, each moving element with its timings, a storyboard
+          of key frames and a prompt for your agent. From a live page it also carries <code>measured</code>: the rows
+          read from the code, which your agent should prefer over estimates.
+        </p>
+        <pre className="mt-5 overflow-x-auto rounded-[14px] bg-[#0B0B0C] p-5 font-mono text-[13px] leading-[1.7] text-[#e8e8e6]">
+          {BLUEPRINT}
+        </pre>
+        <p>An easing written with ≈ in front is the closest standard curve to a motion that has no single easing.</p>
+      </section>
+
+      <section>
+        <h2 id="code">Code export</h2>
+        <p>
+          Any analysis can be turned into <strong>Framer Motion</strong>, <strong>CSS</strong>, <strong>GSAP</strong>,{" "}
+          <strong>Tailwind</strong> or <strong>React Native</strong> (Reanimated). The timings come from the Blueprint,
+          and every export keeps a reduced-motion path. Code export is free.
+        </p>
+      </section>
+
+      <section>
+        <h2 id="mcp">Use it from your editor</h2>
+        <p>
+          MotionLens is an MCP server, so Claude Code, Cursor, Windsurf, Codex and other agents can call it directly.
+          Make a key under <strong>MCP</strong> in the app (sign in first), then connect:
+        </p>
+        <div className="mt-5 space-y-3">
+          <CopyCommand label="Hosted, nothing to install" command={HOSTED} />
+          <CopyCommand label="Local, for stdio editors or files on disk" command={LOCAL} />
+        </div>
+        <DocsTable
+          head={["Tool", "What it does"]}
+          rows={[
+            [<code key="u">analyze_url</code>, "Films a page and reads its real timings. Takes url, interaction, selector, viewport, seconds, mode, context."],
+            [<code key="c">analyze_clip</code>, "Analyzes a video from a direct file URL, up to 80 MB."],
+            [<code key="g">get_analysis</code>, "Opens a saved analysis by id."],
+            [<code key="l">list_analyses</code>, "Lists your recent analyses."],
+          ]}
+        />
+        <p>
+          Then just ask: <em>“measure the hero on linear.app and rebuild it in our landing page.”</em> Parameters and
+          responses are in the <Link href="/api-reference">API reference</Link>.
+        </p>
+      </section>
+
+      <section>
+        <h2 id="credits">Credits and accounts</h2>
+        <DocsTable
+          head={["", "Cost"]}
+          rows={[
+            ["Standard analysis", "2 credits"],
+            ["Precision analysis (deeper, clips up to 10s)", "3 credits"],
+            ["Filming a page, code export, chat", "Free"],
+          ]}
+        />
+        <p>
+          Guests and new accounts start with 5 credits. Pro is $9 a month for 150, Studio $19 for 300. If a run fails,
+          its credits come back on their own. See <Link href="/#pricing">pricing</Link>.
+        </p>
+      </section>
+
+      <section>
+        <h2 id="self-host">Run it yourself</h2>
+        <p>
+          MotionLens is MIT licensed. The recorder, the engine and the MCP server are in{" "}
+          <a href="https://github.com/Prabhas249/motionlens">one repo</a>. You need a Gemini key; Claude, OpenAI and
+          OpenRouter keys are optional, and <code>MOTIONLENS_MODELS</code> sets the order to try them in.
+        </p>
+        <div className="mt-5">
+          <CopyCommand label="Terminal" command={SELF} />
+        </div>
+      </section>
+    </DocsShell>
+  );
 }
