@@ -5,7 +5,7 @@ import { PageShell, Section } from "@marketing/components/page-shell";
 export const metadata: Metadata = {
     title: "API Reference",
     description:
-        "The MotionLens MCP tools — analyze_video and analyze_url — parameters, defaults, and what they return.",
+        "The MotionLens hosted MCP tools and REST API: parameters, defaults, what they return, error codes and a copy-paste curl example.",
 };
 
 function Param({
@@ -39,108 +39,170 @@ function Param({
     );
 }
 
+const pre =
+    "overflow-x-auto rounded-lg border border-border bg-[#0b0b0c] p-4 font-mono text-[12px] leading-relaxed text-neutral-300";
+const box = "mt-2 rounded-lg border border-border bg-card/50 px-4";
+const link = "font-medium text-[#2A48F0] hover:underline";
+
+const ERRORS: [number, string, string][] = [
+    [400, "No video uploaded, the clip can't be read, or it is longer than the mode allows (30s standard, 10s precision).", "Fix the request. Nothing was charged."],
+    [401, "The key is missing, wrong or revoked.", "Make a new key on the MCP page."],
+    [402, "Not enough credits for this mode (standard 2, precision 3).", "Top up, or use standard mode."],
+    [403, "The clipKey was not made by your key.", "Use the key returned by /api/clip-upload-url."],
+    [500, "The engine failed while running.", "Credits are refunded. Try again."],
+    [503, "The engine is busy.", "Credits are refunded. Try again in a few minutes."],
+];
+
 export default function ApiReferencePage() {
     return (
         <PageShell
             eyebrow="API Reference"
-            title="MotionLens MCP tools"
-            intro="MotionLens exposes its engine over the Model Context Protocol (MCP). Connect the server to Claude Code, Cursor, Windsurf, or any MCP client and your agent gets two tools. Each writes a Motion Blueprint + ready-to-paste code to disk and returns a summary, file paths, a code preview, and storyboard frames."
+            title="Hosted MCP and REST API"
+            intro="Use these when you want MotionLens to run the analysis for you on your account. Every call is authenticated with a key from the MCP page (mlk_…), sent as Authorization: Bearer or x-api-key. To run everything on your own machine with your own model key, use the motionlens-mcp npm package instead."
         >
-            <Section title="analyze_video">
+            <Section title="Connect">
+                <pre className={pre}>{`claude mcp add --transport http motionlens https://motionlens.dev/api/mcp \\
+  --header "Authorization: Bearer mlk_your_key"`}</pre>
                 <p>
-                    Analyze a local UI-animation clip (mp4 / mov / webm) on the user&apos;s
-                    machine.
+                    Streamable HTTP only. Any MCP client that can send a header works. The
+                    local package and its tools (<code>measure_url</code>,{" "}
+                    <code>compare_urls</code>, <code>analyze_url</code>,{" "}
+                    <code>analyze_video</code>) are documented in its{" "}
+                    <a href="https://www.npmjs.com/package/motionlens-mcp" className={link}>
+                        README
+                    </a>
+                    .
                 </p>
-                <div className="mt-2 rounded-lg border border-border bg-card/50 px-4">
-                    <Param name="path" type="string" required>
-                        Absolute path to the video file on disk.
-                    </Param>
-                    <Param name="framework" type="enum">
-                        Target for the generated code — <code>Framer Motion</code> (default),{" "}
-                        <code>CSS</code>, <code>GSAP</code>, or <code>Tailwind</code>.
-                    </Param>
-                    <Param name="mode" type="enum">
-                        Analysis depth — <code>standard</code> (default; Blueprint +
-                        callout storyboard) or <code>precision</code> (multi-pass, most
-                        accurate).
-                    </Param>
-                    <Param name="include_storyboard" type="boolean">
-                        Return storyboard keyframe images. Default <code>true</code>.
-                    </Param>
-                    <Param name="save_dir" type="string">
-                        Directory to write the Blueprint + code into. Default{" "}
-                        <code>./motionlens-output</code>.
-                    </Param>
-                </div>
             </Section>
 
             <Section title="analyze_url">
                 <p>
-                    Record a live website or app at a URL (headless browser) and analyze its
-                    motion. Best for auto-playing and scroll-triggered animation; tap-driven
-                    interactions should be recorded manually and passed to{" "}
-                    <code>analyze_video</code>.
+                    Opens the page in a headless browser, films it, and reads the real
+                    durations, easings, delays and staggers from the running page. Rows under{" "}
+                    <code>measured</code> come from the page itself; everything else is read
+                    from the film. Spends credits (standard 2, precision 3). Takes 1–3 minutes.
                 </p>
-                <div className="mt-2 rounded-lg border border-border bg-card/50 px-4">
+                <div className={box}>
                     <Param name="url" type="string" required>
-                        The URL to record and analyze, e.g. <code>https://linear.app</code>.
+                        The page to record, e.g. <code>https://linear.app</code>. Public
+                        addresses only.
                     </Param>
                     <Param name="interaction" type="enum">
-                        <code>load</code> (default) records the page-load animation;{" "}
-                        <code>scroll</code> slowly scrolls top→bottom for scroll-triggered reveals.
+                        <code>load</code> (default), <code>scroll</code>, <code>hover</code> or{" "}
+                        <code>click</code>.
+                    </Param>
+                    <Param name="selector" type="string">
+                        The element to hover or click.
                     </Param>
                     <Param name="viewport" type="enum">
-                        <code>desktop</code> (1280×800, default) or <code>mobile</code> (390×844).
+                        <code>desktop</code> (1440×900, default) or <code>mobile</code> (390×844).
                     </Param>
                     <Param name="seconds" type="number">
-                        Recording length. Default <code>10</code>, clamped 3–30.
+                        Recording length, 3–30.
                     </Param>
-                    <Param name="framework / mode / include_storyboard / save_dir" type="—">
-                        Same as <code>analyze_video</code>.
+                    <Param name="mode" type="enum">
+                        <code>standard</code> (default) or <code>precision</code> (more passes,
+                        clips up to 10s).
+                    </Param>
+                    <Param name="context" type="string">
+                        What to focus on, e.g. <code>only the hero cards</code>. Up to 500
+                        characters.
                     </Param>
                 </div>
             </Section>
 
-            <Section title="Response">
-                <p>Both tools return the same shape:</p>
-                <pre className="overflow-x-auto rounded-lg border border-border bg-[#0b0b0c] p-4 font-mono text-[12px] leading-relaxed text-neutral-300">
-                    {`{
-  "summary": "one-sentence description of the motion",
-  "blueprint_path": "./motionlens-output/blueprint.json",
-  "code_path": "./motionlens-output/animation.tsx",
-  "code_preview": "…first lines of the generated code…",
-  "storyboard": ["frame-1.png", "frame-2.png", "frame-3.png"],
-  "confidence": "high | medium | low"
-}`}
-                </pre>
+            <Section title="analyze_clip">
                 <p>
-                    The full Motion Blueprint (trigger, timeline, per-element motion, easing,
-                    stagger, feel, agent prompt) is written to <code>blueprint_path</code> so
-                    nothing truncates. See the{" "}
-                    <Link href="/docs" className="font-medium text-[#2A48F0] hover:underline">
-                        Documentation
-                    </Link>{" "}
-                    for the Blueprint schema.
+                    Analyzes a video you have already put online. Use the local package to
+                    analyze a file on disk.
+                </p>
+                <div className={box}>
+                    <Param name="video_url" type="string" required>
+                        A direct https link to the file (mp4, mov or webm), not a page.
+                    </Param>
+                    <Param name="mode / context" type="—">
+                        Same as <code>analyze_url</code>.
+                    </Param>
+                </div>
+            </Section>
+
+            <Section title="get_analysis and list_analyses">
+                <p>
+                    <code>list_analyses</code> returns your recent runs (id, title, mode,
+                    date). <code>get_analysis</code> takes an <code>id</code> and returns the
+                    full Motion Blueprint and any code you generated. Both are free.
                 </p>
             </Section>
 
-            <Section title="Auth & limits">
+            <Section title="Response">
+                <p>Both analyze tools return:</p>
+                <pre className={pre}>{`{
+  "analysis_id": "6f1c…",
+  "open_in_dashboard": "https://motionlens.dev/dashboard?a=6f1c…",
+  "blueprint": {
+    "summary": "…",
+    "timeline": [ … ],
+    "measured": [ { "element", "property", "from", "to", "start_ms",
+                    "duration_ms", "easing", "stagger_ms", "count" } ],
+    "agent_prompt": "…"
+  }
+}`}</pre>
                 <p>
-                    The MCP server authenticates against your MotionLens account; each analysis
-                    consumes credits by mode (Standard 2 · Precision 3). Failed analyses are refunded
-                    automatically. Keys are revocable per client, and the same key authenticates the
-                    hosted endpoint and the local{" "}
-                    <a
-                        href="https://www.npmjs.com/package/motionlens-mcp"
-                        className="font-medium text-[#2A48F0] hover:underline"
-                    >
-                        motionlens-mcp
-                    </a>{" "}
-                    package. Need higher throughput? Reach us at{" "}
-                    <a
-                        href="mailto:support@motionlens.dev"
-                        className="font-medium text-[#2A48F0] hover:underline"
-                    >
+                    See the{" "}
+                    <Link href="/docs" className={link}>
+                        Documentation
+                    </Link>{" "}
+                    for every Blueprint field.
+                </p>
+            </Section>
+
+            <Section title="REST: analyze a file with curl">
+                <p>
+                    Three calls: get an upload link, upload the file to it, then start the
+                    analysis. The answer is a stream of JSON lines: the Blueprint first, then
+                    the storyboard frames.
+                </p>
+                <pre className={pre}>{`KEY=mlk_your_key
+API=https://motionlens.dev/api
+
+# 1. Get an upload link (valid for 15 minutes)
+RES=$(curl -s -X POST $API/clip-upload-url \\
+  -H "Authorization: Bearer $KEY" \\
+  -H "content-type: application/json" -d '{"name":"hero.mp4"}')
+URL=$(echo "$RES" | jq -r .url)
+CLIP=$(echo "$RES" | jq -r .key)
+
+# 2. Upload the file
+curl -s -X PUT "$URL" -H "content-type: video/mp4" --data-binary @hero.mp4
+
+# 3. Analyze. Prints {"type":"blueprint",…} then {"type":"frames",…}
+curl -sN -X POST $API/analyze \\
+  -H "Authorization: Bearer $KEY" \\
+  -F clipKey="$CLIP" -F mode=standard -F context="the card hover"`}</pre>
+            </Section>
+
+            <Section title="Errors">
+                <p>
+                    Errors come back as <code>{`{"error": "…"}`}</code> with one of these
+                    status codes. If a run fails after credits were taken, they are refunded
+                    before the error is sent.
+                </p>
+                <div className={box}>
+                    {ERRORS.map(([code, what, fix]) => (
+                        <div key={code} className="grid grid-cols-[3rem_1fr] gap-3 border-b border-border py-3 last:border-b-0">
+                            <code className="font-mono text-[13px] font-medium text-foreground">{code}</code>
+                            <p className="text-[14px] leading-relaxed text-muted-foreground">
+                                {what} <span className="text-foreground">{fix}</span>
+                            </p>
+                        </div>
+                    ))}
+                </div>
+            </Section>
+
+            <Section title="Limits">
+                <p>
+                    <code>analyze_clip</code> downloads files up to 80 MB. Need more throughput? Write to{" "}
+                    <a href="mailto:support@motionlens.dev" className={link}>
                         support@motionlens.dev
                     </a>
                     .
