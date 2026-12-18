@@ -10,16 +10,16 @@ const TABS = [
 
 export function ContentNav({ active }: { active: "/blog" | "/animations" }) {
   return (
-    <nav className="flex gap-1 border-b border-border">
+    <nav className="flex w-fit gap-1 rounded-full bg-muted p-1">
       {TABS.map((t) => (
         <Link
           key={t.href}
           href={t.href}
           className={cn(
-            "-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+            "rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-150",
             active === t.href
-              ? "border-[#2A48F0] text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground",
+              ? "bg-background text-foreground shadow-[0_1px_2px_rgb(15_23_80/0.12)]"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
           {t.label}

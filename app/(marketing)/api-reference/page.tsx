@@ -56,6 +56,7 @@ const ERRORS: [number, string, string][] = [
 export default function ApiReferencePage() {
     return (
         <PageShell
+            plain
             eyebrow="API Reference"
             title="Hosted MCP and REST API"
             intro="Use these when you want MotionLens to run the analysis for you on your account. Every call is authenticated with a key from the MCP page (mlk_…), sent as Authorization: Bearer or x-api-key. To run everything on your own machine with your own model key, use the motionlens-mcp npm package instead."

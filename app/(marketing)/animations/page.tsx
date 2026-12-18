@@ -27,9 +27,11 @@ export default async function AnimationsIndex() {
   }));
   return (
     <PageShell
-      eyebrow="Gallery"
-      title="Real UI motion, decoded"
-      intro="Every entry is a real analysis: the clip, the storyboard, and the exact timings + easing a developer (or their AI agent) can build from."
+      title="Real UI motion, decoded."
+      tone="Every entry is a real run."
+      intro="The clip, the storyboard, and the timings and easing a developer, or their AI agent, can build from."
+      frame={6}
+      wide
     >
       <ContentNav active="/animations" />
       <Suspense fallback={<AllRows items={items} />}>
@@ -37,10 +39,10 @@ export default async function AnimationsIndex() {
       </Suspense>
       <p className="text-sm text-muted-foreground">
         Want your animation decoded like this?{" "}
-        <Link href="/login" className="font-medium text-[#2A48F0] hover:underline">
-          Analyze any clip or live site
-        </Link>{" "}
-        — 5 free credits, no card.
+        <Link href="/dashboard" className="font-medium text-foreground underline underline-offset-4">
+          Measure any page or clip
+        </Link>
+        . No account needed.
       </p>
     </PageShell>
   );

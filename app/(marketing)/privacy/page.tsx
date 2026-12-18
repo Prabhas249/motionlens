@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
     return (
         <PageShell
+            plain
             eyebrow="Legal"
             title="Privacy Policy"
             intro="A plain-English summary of what we collect and why. Questions? support@motionlens.dev."
