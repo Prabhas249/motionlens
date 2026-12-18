@@ -24,7 +24,7 @@ export function AuthPage() {
 				{/* soft cobalt brand wash, top-left → fades out */}
 				<div className="absolute inset-0 bg-[radial-gradient(120%_90%_at_0%_0%,color-mix(in_oklab,var(--primary)_14%,transparent)_0%,transparent_55%)]" />
 				<div className="absolute inset-0 bg-linear-to-b from-transparent via-transparent to-background" />
-				<Logo className="mr-auto h-4.5" />
+				<Logo className="mr-auto size-6" />
 
 				<div className="z-10 mt-auto">
 					<blockquote className="space-y-2">
@@ -56,7 +56,7 @@ export function AuthPage() {
 				<ThemeToggle className="absolute top-7 right-5" />
 
 				<div className="mx-auto space-y-5 sm:w-sm">
-					<Logo className="h-4.5 lg:hidden" />
+					<Logo className="size-6 lg:hidden" />
 					<div className="flex flex-col space-y-1">
 						<h1 className="font-bold text-2xl tracking-wide">
 							Sign In or Join Now!

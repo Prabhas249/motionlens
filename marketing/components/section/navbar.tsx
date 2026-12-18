@@ -57,11 +57,9 @@ function BrandLockup() {
     return (
         <Link href="/" className="flex items-center gap-2.5">
             <span className="flex size-7 items-center justify-center rounded-lg bg-[#2A48F0] text-white shadow-sm">
-                <MotionLensLogo className="size-[18px]" animated={false} />
+                <MotionLensLogo className="w-[19px]" animated={false} />
             </span>
-            <span className="font-mono text-base font-semibold lowercase tracking-tight text-foreground">
-                motionlens
-            </span>
+            <span className="text-[17px] font-medium tracking-[-0.035em] text-foreground">MotionLens</span>
         </Link>
     );
 }
