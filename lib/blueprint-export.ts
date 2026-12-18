@@ -7,6 +7,24 @@ export const isTimed = (m: Motion): m is Motion & { start_ms: number; duration_m
   Number.isFinite(m.start_ms) && Number.isFinite(m.duration_ms) && m.duration_ms! > 0;
 
 export const ms = (n: number) => (n >= 1000 ? `${+(n / 1000).toFixed(2)}s` : `${Math.round(n)}ms`);
+/**
+ * A measured element as people would name it. Selectors from the page carry
+ * build hashes ("span.QI8oKG_titleLine._1pOi_G_enter \"Where\""); keep the
+ * visible text when there is some, else the tag and the readable class names.
+ */
+export function prettyElement(el: string): { name: string; detail: string } {
+  const text = el.match(/"([^"]+)"\s*$/)?.[1]?.trim();
+  const sel = el.replace(/\s*"[^"]*"\s*$/, "").trim().split(/\s+/).pop() ?? el;
+  const [tag, ...classes] = sel.split(".");
+  // CSS-module hashes are a 6-character prefix ("QI8oKG_", "_1pOi_G_" when it would start with a digit).
+  const readable = [...new Set(classes.map((c) => c.replace(/^_?[A-Za-z0-9_-]{6}_(?=[A-Za-z])/, "")).filter(Boolean))];
+  const label = readable.slice(0, 2).join(" ");
+  // Short visible text names the thing best; long text is usually a whole container's words run together.
+  if (text && text.length <= 24) return { name: `“${text}”`, detail: [tag, label].filter(Boolean).join(" · ") };
+  const quote = text ? `“${text.slice(0, 22)}…”` : "";
+  return { name: label || tag || el, detail: [tag, quote].filter(Boolean).join(" · ") };
+}
+
 export const isBezier = (b: unknown): b is number[] => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite);
 export function easingOf(m: Motion): string {
   if (!isBezier(m.bezier)) return m.easing || "";

@@ -418,8 +418,6 @@ export default function Page() {
             blueprint={blueprint}
             frames={frames}
             mode={viewMode}
-            busy={false}
-            phase="idle"
             storyboardLoading={storyboardLoading}
             analysisId={analysisId}
             savedCode={savedCode}
