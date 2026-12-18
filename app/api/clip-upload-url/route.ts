@@ -1,6 +1,8 @@
 import { getProfile } from "@/lib/profile";
 import { userIdFromApiKey } from "@/lib/api-key";
 import { presignPut } from "@/lib/r2";
+import { browserGuest, isBrowserGuest } from "@/lib/browser-guest";
+import { guestAllowed, GUEST_LIMIT } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -13,8 +15,11 @@ export const runtime = "nodejs";
 // stage a clip into someone else's folder.
 export async function POST(req: Request) {
   const profile = await getProfile();
-  const userId = profile?.userId ?? (await userIdFromApiKey(req));
+  const userId = profile?.userId ?? (await userIdFromApiKey(req)) ?? (await browserGuest(true));
   if (!userId) return Response.json({ error: "Not signed in" }, { status: 401 });
+  if (!guestAllowed(req, "film", !!profile?.guest || isBrowserGuest(userId))) {
+    return Response.json({ error: GUEST_LIMIT }, { status: 429 });
+  }
 
   let body: { name?: string };
   try {

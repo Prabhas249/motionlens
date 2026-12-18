@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { isLocalId, putLocal } from "@/lib/local-history";
 import { Loader2, Copy, Check, RotateCcw, AlertCircle, Download } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -146,7 +147,9 @@ export function BlueprintView({
       setCode(final);
       // Cache locally + persist onto the analysis so reopening never regenerates.
       codeCacheRef.current[useFw] = final;
-      if (analysisId) {
+      if (isLocalId(analysisId)) {
+        void putLocal({ id: analysisId!, code: { [useFw]: final } });
+      } else if (analysisId) {
         fetch("/api/save-code", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

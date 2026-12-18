@@ -11,8 +11,9 @@ import {
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { HistoryIcon } from "lucide-react";
+import { listLocal } from "@/lib/local-history";
 
-type Item = { id: string; title: string | null; mode: string; created_at: string };
+type Item = { id: string; title: string | null; mode: string; created_at: string; local?: boolean };
 
 function ago(iso: string): string {
   const d = new Date(iso).getTime();
@@ -34,8 +35,15 @@ export function NavHistory() {
 
   const load = useCallback(async () => {
     try {
-      const r = await fetch("/api/history", { cache: "no-store" });
-      if (r.ok) setItems((await r.json()).items ?? []);
+      // Account runs from the server, plus runs kept in this browser without an account.
+      const [server, local] = await Promise.all([
+        fetch("/api/history", { cache: "no-store" })
+          .then(async (r) => (r.ok ? (((await r.json()).items ?? []) as Item[]) : []))
+          .catch(() => [] as Item[]),
+        listLocal(),
+      ]);
+      const mine = local.map(({ id, title, mode, created_at }) => ({ id, title, mode, created_at, local: true }));
+      setItems([...server, ...mine].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 50));
     } catch {
       /* ignore */
     } finally {
@@ -101,6 +109,15 @@ export function NavHistory() {
               </SidebarMenuButton>
             </SidebarMenuItem>
           ))}
+          {loaded && items.some((it) => it.local) && (
+            <p className="px-2 pt-2 text-[11px] leading-snug text-muted-foreground">
+              Runs without an account are saved in this browser only.{" "}
+              <Link href="/login" className="underline underline-offset-2 hover:text-foreground">
+                Sign in
+              </Link>{" "}
+              to keep them everywhere.
+            </p>
+          )}
           {loaded && items.length === 0 && (
             <p className={cn("px-2 py-1.5 text-xs text-muted-foreground")}>
               No runs yet. Your measurements will show up here.

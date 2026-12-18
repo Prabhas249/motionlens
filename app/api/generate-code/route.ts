@@ -1,4 +1,5 @@
 import { userIdFromApiKey } from "@/lib/api-key";
+import { browserGuest, guestExtraAllowed, isBrowserGuest } from "@/lib/browser-guest";
 import { generateCode, isFramework } from "@/lib/codegen";
 import { keysFromEnv } from "@/lib/engine";
 import { allow } from "@/lib/rate-limit";
@@ -15,8 +16,11 @@ export async function POST(req: Request) {
   // scoped API key it uses for analysis; a key is still a real account.
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  const uid = user?.id ?? (await userIdFromApiKey(req));
+  const uid = user?.id ?? (await userIdFromApiKey(req)) ?? (await browserGuest());
   if (!uid) return Response.json({ error: "Not signed in" }, { status: 401 });
+  if (isBrowserGuest(uid) && !guestExtraAllowed(req, "code")) {
+    return Response.json({ error: "Too many code requests. Try again in an hour." }, { status: 429 });
+  }
 
   const body = await req.json().catch(() => null);
   const { blueprint, framework = "Framer Motion", refine, frames } = body ?? {};

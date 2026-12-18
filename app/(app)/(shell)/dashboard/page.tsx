@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { EMPTY_DRAFT, MeasureComposer, type Draft } from "@/components/measure-composer"
 import { RunStatus, type Step } from "@/components/run-status"
 import type { MeasuredMotion } from "@/lib/engine/types"
-import { ensureSession, GUEST_OFF } from "@/lib/guest"
+import { getLocal, isLocalId, newLocalId, putLocal } from "@/lib/local-history"
 import {
   BlueprintView,
   type Blueprint,
@@ -90,6 +90,27 @@ export default function Page() {
     setClipUrl(null)
     setError("")
     setPhase("idle")
+    if (isLocalId(id)) {
+      // A run made without an account: it lives in this browser.
+      const saved = await getLocal(id)
+      if (runRef.current !== run) return
+      setOpening(false)
+      if (!saved?.blueprint) {
+        setError("That run isn't saved in this browser any more.")
+        setPhase("error")
+        return
+      }
+      setBlueprint(saved.blueprint as Blueprint)
+      if (saved.mode === "annotated" || saved.mode === "precision") {
+        setViewMode(saved.mode as Mode)
+        setMode(saved.mode as Mode)
+      }
+      setFrames(Array.isArray(saved.frames) ? (saved.frames as Frame[]) : [])
+      setStoryboardLoading(false)
+      setAnalysisId(id)
+      setSavedCode(saved.code ?? {})
+      return
+    }
     try {
       const r = await fetch(`/api/history/${id}`, { cache: "no-store" })
       if (runRef.current !== run) return
@@ -166,7 +187,6 @@ export default function Page() {
     setRun({ kind: "url", name: host, seconds })
     setPhase("recording")
     try {
-      if (!(await ensureSession())) throw new Error(GUEST_OFF)
       const r = await fetch("/api/record-url", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -223,13 +243,6 @@ export default function Page() {
 
     // 1) Presigned upload straight to R2 — no size limit, real upload progress.
     let clipKey: string
-    if (!(await ensureSession())) {
-      if (runRef.current !== run) return
-      startingRef.current = false
-      setError(GUEST_OFF)
-      setPhase("error")
-      return
-    }
     try {
       const r = await fetch("/api/clip-upload-url", {
         method: "POST",
@@ -274,6 +287,8 @@ export default function Page() {
     // {type:"frames"} arrives after → fill in the storyboard.
     let handled = 0
     let gotBlueprint = false
+    // Without an account the server keeps nothing: the run is saved in this browser.
+    let localId: string | null = null
     const pump = () => {
       if (runRef.current !== run || xhr.status >= 400) return
       const parts = xhr.responseText.split("\n")
@@ -289,7 +304,18 @@ export default function Page() {
             setFrames([])
             setStoryboardLoading(true)
             setPhase("idle")
-            const id = typeof msg.analysisId === "string" ? msg.analysisId : null
+            let id = typeof msg.analysisId === "string" ? msg.analysisId : null
+            if (!id) {
+              localId = id = newLocalId()
+              const summary = typeof msg.blueprint?.summary === "string" ? msg.blueprint.summary.trim() : ""
+              void putLocal({
+                id,
+                title: (summary || "Untitled analysis").slice(0, 90),
+                mode: typeof msg.mode === "string" ? msg.mode : mode,
+                created_at: new Date().toISOString(),
+                blueprint: msg.blueprint,
+              })
+            }
             setAnalysisId(id)
             setSavedCode({})
             if (id) markActive(id) // deep-linkable + sidebar highlight
@@ -298,6 +324,7 @@ export default function Page() {
           } else if (msg.type === "frames") {
             setFrames(Array.isArray(msg.frames) ? msg.frames : [])
             setStoryboardLoading(false)
+            if (localId && Array.isArray(msg.frames)) void putLocal({ id: localId, frames: msg.frames })
           }
         } catch {}
       }
