@@ -11,9 +11,9 @@ export default function AppleIcon() {
   return new ImageResponse(
     (
       <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: BRAND.blue }}>
-        <svg width="112" height="112" viewBox="0 0 64 64">
-          <path d={P.curve} fill="none" stroke="#fff" strokeWidth={STROKE} strokeLinecap="round" />
-          <path d={P.start + P.end} fill="#fff" />
+        <svg width="134" height="134" viewBox="0 0 64 64">
+          <path d={P.trail} fill="none" stroke="#fff" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round" />
+          <path d={P.ball} fill="#fff" />
         </svg>
       </div>
     ),
