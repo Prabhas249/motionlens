@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useCallback } from "react";
-import type { PointerEvent as ReactPointerEvent, CSSProperties } from "react";
+import type { PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent, CSSProperties } from "react";
 import rough from "roughjs";
 
 type Ann = { bbox?: number[]; label?: string; arrow?: string; glyph?: string };
@@ -217,6 +217,12 @@ export default function AnnotatedFrame({ src, annotations, index, isLast, onCorr
   const [dims, setDims] = useState<{ cw: number; ch: number; fx: number; fy: number; fw: number; fh: number } | null>(null);
   const [fontReady, setFontReady] = useState(false);
   const [nudged, setNudged] = useState(false);
+  // Keyboard nudges: re-render the focus targets after a move, and send the correction once keys stop.
+  const [spots, setSpots] = useState<Placed[]>([]);
+  const syncSpots = () => setSpots(placedRef.current.map((p) => ({ ...p })));
+  const [said, setSaid] = useState("");
+  const keyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (keyTimer.current) clearTimeout(keyTimer.current); }, []);
 
   useEffect(() => {
     const id = "ml-marker-font";
@@ -259,6 +265,7 @@ export default function AnnotatedFrame({ src, annotations, index, isLast, onCorr
       contentRef.current = content;
       const anns = annsRef.current;
       placedRef.current = anns.map((a, k) => sizeAnnotation(a?.bbox, w, h, fx, fy, content, k));
+      setSpots(placedRef.current.map((p) => ({ ...p })));
       setDims({ cw, ch, fx, fy, fw: w, fh: h });
     };
     img.src = src;
@@ -447,7 +454,7 @@ export default function AnnotatedFrame({ src, annotations, index, isLast, onCorr
         ctx.fillText(ln, c.x, ty);
       });
     });
-  }, [dims, index, fontReady, showCallouts]);
+  }, [dims, index, isLast, fontReady, showCallouts]);
 
   useEffect(() => {
     draw();
@@ -505,8 +512,14 @@ export default function AnnotatedFrame({ src, annotations, index, isLast, onCorr
     }
     draggingRef.current = -1;
     canvasRef.current?.releasePointerCapture(e.pointerId);
+    sendCorrection(k);
+    syncSpots();
+  };
+
+  // Same payload for a drag and a keyboard nudge, so both land in the dataset identically.
+  const sendCorrection = (k: number) => {
     const p = placedRef.current[k];
-    if (onCorrection && dims && (Math.abs(p.cx - p.ox) > 2 || Math.abs(p.cy - p.oy) > 2)) {
+    if (onCorrection && dims && p && (Math.abs(p.cx - p.ox) > 2 || Math.abs(p.cy - p.oy) > 2)) {
       onCorrection({
         index,
         annotation: k,
@@ -516,6 +529,28 @@ export default function AnnotatedFrame({ src, annotations, index, isLast, onCorr
         canvas: [dims.cw, dims.ch],
       });
     }
+  };
+
+  const where = (p: Placed) =>
+    dims ? `${Math.round((p.cx / dims.cw) * 100)}% across, ${Math.round((p.cy / dims.ch) * 100)}% down` : "";
+
+  const onKey = (k: number) => (e: ReactKeyboardEvent) => {
+    const step = e.shiftKey ? 10 : 1;
+    const d = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, number[]>)[e.key];
+    if (!d || !dims) return;
+    e.preventDefault();
+    const p = placedRef.current[k];
+    const dx = clamp(p.cx + d[0], 0, dims.cw) - p.cx, dy = clamp(p.cy + d[1], 0, dims.ch) - p.cy;
+    p.cx += dx; p.cy += dy;
+    p.ex0 += dx; p.ex1 += dx; p.ey0 += dy; p.ey1 += dy;
+    if (!nudged) setNudged(true);
+    draw();
+    syncSpots();
+    if (keyTimer.current) clearTimeout(keyTimer.current);
+    keyTimer.current = setTimeout(() => {
+      sendCorrection(k);
+      setSaid(`Moved to ${where(p)}.`);
+    }, 500);
   };
 
   const expand = () => {
@@ -545,6 +580,7 @@ export default function AnnotatedFrame({ src, annotations, index, isLast, onCorr
   const count = (annotations || []).length;
   return (
     <div style={{ minWidth: 240, maxWidth: 340 }}>
+      <div style={{ position: "relative" }}>
       <canvas
         ref={canvasRef}
         width={dims?.cw || 300}
@@ -554,6 +590,30 @@ export default function AnnotatedFrame({ src, annotations, index, isLast, onCorr
         onPointerUp={onUp}
         style={{ width: "100%", borderRadius: 8, border: "1px solid #222", display: "block", touchAction: "none", cursor: showCallouts ? "grab" : "zoom-in" }}
       />
+      {showCallouts && dims &&
+        spots.map((p, k) => (
+          <button
+            key={k}
+            type="button"
+            className="ml-callout"
+            onKeyDown={onKey(k)}
+            aria-label={`Callout ${k + 1}${annotations?.[k]?.label ? `: ${annotations[k].label}` : ""}, at ${where(p)}. Arrow keys move it, Shift moves it faster.`}
+            style={{
+              position: "absolute",
+              left: `${((p.cx - p.w / 2) / dims.cw) * 100}%`,
+              top: `${((p.cy - p.h / 2) / dims.ch) * 100}%`,
+              width: `${(p.w / dims.cw) * 100}%`,
+              height: `${(p.h / dims.ch) * 100}%`,
+              pointerEvents: "none",
+              background: "transparent",
+              border: 0,
+              borderRadius: "50%",
+              padding: 0,
+            }}
+          />
+        ))}
+      <span aria-live="polite" style={srOnly}>{said}</span>
+      </div>
       <div style={{ display: "flex", gap: 8, marginTop: 6, alignItems: "center" }}>
         <button type="button" onClick={expand} style={miniBtn}>⤢ View</button>
         <button type="button" onClick={download} style={miniBtn}>⬇︎ Save</button>
@@ -564,13 +624,17 @@ export default function AnnotatedFrame({ src, annotations, index, isLast, onCorr
             : nudged
               ? "nudged ✓"
               : count > 1
-                ? `${count} callouts · drag to fix`
-                : "drag to fix"}
+                ? `${count} callouts · drag or Tab + arrows to fix`
+                : "drag or Tab + arrows to fix"}
         </span>
       </div>
     </div>
   );
 }
+
+const srOnly: CSSProperties = {
+  position: "absolute", width: 1, height: 1, margin: -1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0,
+};
 
 const miniBtn: CSSProperties = {
   background: "#15151a",
