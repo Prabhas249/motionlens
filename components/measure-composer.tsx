@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { BrandMark } from "@/components/brand-mark";
 import type { Mode } from "@/components/blueprint-view";
+import { createClient } from "@/lib/supabase/client";
 
 export type Interaction = "load" | "scroll" | "hover" | "click";
 export type Draft = {
@@ -101,6 +102,19 @@ function Segmented<T extends string>({
   );
 }
 
+/** True once we know a real account is signed in. Runs without one are free, so they see no price. */
+function useHasAccount() {
+  const [has, setHas] = React.useState(false);
+  React.useEffect(() => {
+    const supabase = createClient();
+    const read = (u: { is_anonymous?: boolean } | null) => setHas(!!u && !u.is_anonymous);
+    supabase.auth.getUser().then(({ data }) => read(data.user));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => read(session?.user ?? null));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+  return has;
+}
+
 export function MeasureComposer({
   draft,
   setDraft,
@@ -118,6 +132,7 @@ export function MeasureComposer({
   onMeasureUrl: (d: Draft) => void;
   onAnalyzeFile: (file: File, context: string) => void;
 }) {
+  const hasAccount = useHasAccount();
   const [dragging, setDragging] = React.useState(false);
   const [localError, setLocalError] = React.useState("");
   const [noteOpen, setNoteOpen] = React.useState(!!draft.context);
@@ -235,7 +250,7 @@ export function MeasureComposer({
             className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-foreground px-5 text-[14px] max-sm:px-4 font-medium text-background transition-transform duration-150 ease-out active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {draft.file ? "Analyze" : "Measure"}
-            <span className="font-mono text-[12px] tabular-nums opacity-60 max-sm:hidden">{COST[mode]} cr</span>
+            {hasAccount && <span className="font-mono text-[12px] tabular-nums opacity-60 max-sm:hidden">{COST[mode]} cr</span>}
             <ArrowRight className="size-4" />
           </button>
         </div>
