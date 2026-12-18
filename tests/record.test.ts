@@ -85,3 +85,21 @@ test("catches an entrance where the whole page fades in from nothing", { skip: !
   assert.deepEqual([measured[0]?.duration_ms, measured[0]?.stagger_ms], [640, 90]);
   assert.ok(video.length > 1000);
 });
+
+test("frames stamped on another clock are moved onto the wall clock, gaps kept", async () => {
+  const { toWallClock } = await import("../lib/record-url");
+  const now = 1_766_000_000; // wall-clock seconds
+  // Linux Chromium: seconds since boot, arriving ~20ms after each frame is drawn
+  const frames = [0, 0.016, 0.05, 0.4].map((d) => ({ ts: 5000 + d, got: now + d + 0.02 }));
+  toWallClock(frames);
+  assert.ok(Math.abs(frames[0].ts - now) < 0.03, String(frames[0].ts - now));
+  assert.equal(+(frames[3].ts - frames[2].ts).toFixed(3), 0.35);
+  // no stamps at all: use arrival time
+  const bare = [{ ts: 0, got: now }, { ts: 0, got: now + 0.1 }];
+  toWallClock(bare);
+  assert.deepEqual(bare.map((f) => f.ts), [now, now + 0.1]);
+  // already wall clock (desktop Chrome): left exactly as stamped
+  const good = [{ ts: now, got: now + 0.02 }];
+  toWallClock(good);
+  assert.equal(good[0].ts, now);
+});
