@@ -6,6 +6,7 @@ Notable changes to MotionLens. Dates are the date a change landed on `main`.
 
 ### Added
 
+- `compare_urls` in the npm tool: checks that your animation matches a reference page and lists every difference. No key needed.
 - Live preview: generated code plays in a sandboxed frame, in the dashboard and the public gallery, with a Replay button.
 - `motionlens-mcp@1.1.0`: runs on your machine with your own model key and no account. New `measure_url` reads exact animation values with no key at all, `localhost` included.
 - URL analyses read real durations, easings, delays and staggers from the running page, and can film scroll, hover, click and a mobile viewport (#15).

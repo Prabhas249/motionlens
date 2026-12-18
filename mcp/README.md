@@ -10,12 +10,12 @@ gives it the real numbers: what moves, when, for how long, with which easing.
 you:    copy the hero animation from https://linear.app
 agent:  [calls measure_url] → exact durations, easings and staggers → writes it
 you:    now check mine on localhost:3000 matches
-agent:  [calls measure_url] → compares the two
+agent:  [calls compare_urls] → "duration 700ms vs your 400ms, easing differs" → fixes it
 ```
 
 ## Install
 
-No account needed. With no key at all you get `measure_url`.
+No account needed. With no key at all you get `measure_url` and `compare_urls`.
 
 ```bash
 claude mcp add motionlens -- npx -y motionlens-mcp
@@ -50,10 +50,11 @@ Chrome isn't installed, a small headless build is downloaded on first use.
 | Tool | Needs | What you get |
 | --- | --- | --- |
 | `measure_url` | nothing | Exact duration, easing, start, stagger and from → to for everything that animates on a page |
+| `compare_urls` | nothing | Measures a reference page and yours the same way, and lists every difference in start, duration, easing, stagger and values |
 | `analyze_url` | a key | The same, plus a full description, storyboard images and code |
 | `analyze_video` | a key | The description, storyboard and code from a recording on disk (mp4, mov, webm) |
 
-Both URL tools work with `localhost` and take `interaction` (`load`, `scroll`,
+The URL tools work with `localhost` and take `interaction` (`load`, `scroll`,
 `hover` or `click`), `selector`, `seconds` and `viewport`.
 
 The analyze tools also take `mode` (`standard` up to 30s, `precision` up to 10s),
@@ -74,7 +75,7 @@ spec alone), `focus`, `include_storyboard` and `save_dir` (default
 
 ## Where your data goes
 
-- `measure_url`: nowhere. The browser loads the page; nothing else leaves your machine.
+- `measure_url` and `compare_urls`: nowhere. The browser loads the page; nothing else leaves your machine.
 - With your own model key: the clip and frames go to that model provider, and not to MotionLens.
 - With a MotionLens key: the clip goes to motionlens.dev.
 - No telemetry.

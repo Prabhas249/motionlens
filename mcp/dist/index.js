@@ -74,6 +74,329 @@ ${fence}`);
   return out.join("\n\n") + "\n";
 }
 
+// ../lib/engine/easing.ts
+function bezierAt([x1, y1, x2, y2], x) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 24; i++) {
+    const t2 = (lo + hi) / 2;
+    if (3 * (1 - t2) ** 2 * t2 * x1 + 3 * (1 - t2) * t2 * t2 * x2 + t2 ** 3 < x) lo = t2;
+    else hi = t2;
+  }
+  const t = (lo + hi) / 2;
+  return 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t * t * y2 + t ** 3;
+}
+
+// ../lib/engine/capture.ts
+function installRecorder() {
+  const animations = [];
+  const seen = /* @__PURE__ */ new WeakSet();
+  const tracks = /* @__PURE__ */ new Map();
+  const MAX = 400;
+  const group = (el) => {
+    const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/).slice(0, 3).join(".") : "";
+    return el.tagName.toLowerCase() + (el.id ? `#${el.id}` : "") + (cls ? `.${cls}` : "");
+  };
+  const label = (el, pseudo = "") => {
+    const text2 = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    return group(el) + pseudo + (text2 ? ` "${text2}"` : "");
+  };
+  const readAnimations = () => {
+    for (const a of document.getAnimations()) {
+      if (seen.has(a) || animations.length >= MAX || a.startTime === null) continue;
+      const fx = a.effect;
+      const el = fx?.target;
+      if (!fx || !el) continue;
+      seen.add(a);
+      const timing = fx.getComputedTiming();
+      const frames = fx.getKeyframes();
+      if (frames.length < 2 || !Number(timing.duration)) continue;
+      const skip = /* @__PURE__ */ new Set(["offset", "computedOffset", "easing", "composite"]);
+      const names = [...new Set(frames.flatMap((f) => Object.keys(f)))].filter((k) => !skip.has(k));
+      const props = names.flatMap((name) => {
+        const having = frames.filter((f) => f[name] != null);
+        const from = String(having[0]?.[name] ?? "");
+        const to = String(having[having.length - 1]?.[name] ?? "");
+        const mid = having.slice(1, -1).map((f) => String(f[name]));
+        if (from === to && mid.every((m) => m === from)) return [];
+        return [{ name, from, to: mid.length && mid.length < 4 ? [...mid, to].join(" \u2192 ") : to, easing: String(having[0]?.easing ?? "linear") }];
+      });
+      if (!props.length) continue;
+      const kind = a.constructor.name;
+      animations.push({
+        el: label(el, fx.pseudoElement ?? ""),
+        group: group(el) + (fx.pseudoElement ?? ""),
+        source: kind === "CSSAnimation" ? "css-animation" : kind === "CSSTransition" ? "css-transition" : "web-animation",
+        start: Number(a.startTime) + Number(timing.delay ?? 0),
+        delay: Number(timing.delay ?? 0),
+        duration: Number(timing.duration),
+        easing: String(timing.easing ?? "linear"),
+        iterations: timing.iterations === Infinity ? "infinite" : Number(timing.iterations ?? 1),
+        props
+      });
+    }
+  };
+  const dirty = /* @__PURE__ */ new Set();
+  const readStyles = (now) => {
+    for (const el of dirty) {
+      let t = tracks.get(el);
+      if (!t) {
+        if (tracks.size >= MAX) continue;
+        tracks.set(el, t = {});
+      }
+      const put = (prop, v) => {
+        if (!Number.isFinite(v)) return;
+        const tr = t[prop] ??= { el: label(el), group: group(el), prop, samples: [] };
+        if (tr.samples.length < 2e3) tr.samples.push([now, Math.round(v * 1e3) / 1e3]);
+      };
+      if (el.style.opacity) put("opacity", parseFloat(el.style.opacity));
+      if (el.style.transform && el.style.transform !== "none") {
+        try {
+          const m = new DOMMatrix(getComputedStyle(el).transform);
+          put("translateX", m.e);
+          put("translateY", m.f);
+          put("scale", Math.hypot(m.a, m.b));
+          put("rotate", Math.atan2(m.b, m.a) * 180 / Math.PI);
+        } catch {
+        }
+      }
+    }
+    dirty.clear();
+  };
+  new MutationObserver((list2) => {
+    for (const r of list2) if (r.target instanceof HTMLElement) dirty.add(r.target);
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["style"] });
+  const tick = () => {
+    try {
+      readAnimations();
+      if (dirty.size) readStyles(performance.now());
+    } catch {
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  window.__motionlens = () => ({
+    origin: performance.timeOrigin,
+    animations,
+    tracks: [...tracks.values()].flatMap((t) => Object.values(t))
+  });
+}
+var NAMED = [
+  ["linear", [0, 0, 1, 1]],
+  ["ease", [0.25, 0.1, 0.25, 1]],
+  ["ease-in", [0.42, 0, 1, 1]],
+  ["ease-out", [0, 0, 0.58, 1]],
+  ["ease-in-out", [0.42, 0, 0.58, 1]],
+  ["cubic-bezier(0.22, 1, 0.36, 1)", [0.22, 1, 0.36, 1]],
+  ["cubic-bezier(0.16, 1, 0.3, 1)", [0.16, 1, 0.3, 1]],
+  ["cubic-bezier(0.33, 1, 0.68, 1)", [0.33, 1, 0.68, 1]],
+  ["cubic-bezier(0.65, 0, 0.35, 1)", [0.65, 0, 0.35, 1]],
+  ["cubic-bezier(0.76, 0, 0.24, 1)", [0.76, 0, 0.24, 1]],
+  ["cubic-bezier(0.32, 0, 0.67, 0)", [0.32, 0, 0.67, 0]],
+  ["cubic-bezier(0.34, 1.56, 0.64, 1)", [0.34, 1.56, 0.64, 1]]
+];
+function fitTrack(samples) {
+  const moves = [];
+  let run2 = [];
+  const flush = () => {
+    const pts = run2;
+    run2 = [];
+    if (pts.length < 5) return;
+    const [t0, from] = pts[0];
+    const [t1, to] = pts[pts.length - 1];
+    const span = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
+    if (span < 0.01 || Math.abs(to - from) < span * 0.2 || t1 - t0 < 60) return;
+    let best = "", err = Infinity;
+    for (const [name, curve] of NAMED) {
+      const e = pts.reduce((s, [t, v]) => s + Math.abs((v - from) / (to - from) - bezierAt(curve, (t - t0) / (t1 - t0))), 0) / pts.length;
+      if (e < err) [best, err] = [name, e];
+    }
+    const overshoots = pts.some(([, v]) => (v - from) / (to - from) > 1.02);
+    moves.push({ start: t0, duration: t1 - t0, from, to, easing: err < 0.05 ? `\u2248 ${best}` : overshoots ? "spring / overshoot" : `custom, nearest ${best}` });
+  };
+  for (const s of samples) {
+    const last = run2[run2.length - 1];
+    if (last && s[0] - last[0] > 100) flush();
+    if (run2.length === 1 && run2[0][1] === s[1]) run2 = [];
+    run2.push(s);
+  }
+  flush();
+  return moves;
+}
+var UNIT = { translateX: "px", translateY: "px", rotate: "deg" };
+function firstMotion(raw) {
+  const starts = raw.animations.filter((a) => a.iterations !== "infinite").map((a) => a.start);
+  return starts.length ? raw.origin + Math.min(...starts) : null;
+}
+function summarize(raw, clipStartEpochMs, clipMs) {
+  const shift = raw.origin - clipStartEpochMs;
+  const rows = [];
+  for (const a of raw.animations) {
+    for (const p of a.props) {
+      rows.push({
+        element: a.el,
+        group: a.group,
+        source: a.source,
+        property: p.name,
+        from: p.from,
+        to: p.to,
+        start_ms: Math.round(a.start + shift),
+        duration_ms: Math.round(a.duration),
+        // CSS puts the curve on keyframes; the Web Animations API may put it on the effect.
+        easing: a.easing !== "linear" ? a.easing : p.easing,
+        iterations: a.iterations,
+        delay: a.delay
+      });
+    }
+  }
+  for (const t of raw.tracks) {
+    const unit = UNIT[t.prop] ?? "";
+    for (const m of fitTrack(t.samples)) {
+      const n = (v) => `${Math.round(v * 100) / 100}${unit}`;
+      rows.push({
+        element: t.el,
+        group: t.group,
+        source: "js-style",
+        property: t.prop,
+        from: n(m.from),
+        to: n(m.to),
+        start_ms: Math.round(m.start + shift),
+        duration_ms: Math.round(m.duration),
+        easing: m.easing,
+        iterations: 1
+      });
+    }
+  }
+  const inClip = (r) => r.start_ms < clipMs && (r.iterations === "infinite" || r.start_ms >= -100);
+  const groups = /* @__PURE__ */ new Map();
+  for (const r of rows.filter(inClip)) {
+    const round = r.source === "js-style" ? Math.round(r.duration_ms / 50) : r.duration_ms;
+    const key = [r.group, r.source, r.property, r.from, r.to, round, r.easing, r.iterations].join("|");
+    groups.set(key, [...groups.get(key) ?? [], r]);
+  }
+  return [...groups.values()].map((g) => {
+    g.sort((a, b) => a.start_ms - b.start_ms);
+    const { group: _group, delay: _delay, ...first } = g[0];
+    if (g.length === 1) return first;
+    const last = g[g.length - 1];
+    const begins = g.map((r) => r.start_ms - (r.delay ?? 0));
+    const together = g.every((r) => r.delay !== void 0) && Math.max(...begins) - Math.min(...begins) <= 34;
+    const spread = together ? last.delay - g[0].delay : last.start_ms - first.start_ms;
+    const stagger = Math.round(spread / (g.length - 1));
+    return { ...first, count: g.length, stagger_ms: stagger };
+  }).sort((a, b) => a.start_ms - b.start_ms).slice(0, 40);
+}
+
+// ../lib/compare.ts
+var approximate = (easing) => easing.replace(/^(≈|custom, nearest)\s*/, "").trim();
+var isFit = (easing) => /^(≈|custom|spring)/.test(easing);
+function bezierOf(easing) {
+  const name = approximate(easing);
+  const named = NAMED.find(([n]) => n === name)?.[1];
+  if (named) return named;
+  const m = /^cubic-bezier\(([^)]+)\)$/.exec(name);
+  const v = m?.[1].split(",").map(Number);
+  return v?.length === 4 && v.every(Number.isFinite) ? v : null;
+}
+function curveGap(a, b) {
+  if (approximate(a) === approximate(b)) return 0;
+  const [x, y] = [bezierOf(a), bezierOf(b)];
+  if (!x || !y) return 1;
+  let gap = 0;
+  for (let i = 1; i < 20; i++) gap = Math.max(gap, Math.abs(bezierAt(x, i / 20) - bezierAt(y, i / 20)));
+  return gap;
+}
+var loops = (m) => m.iterations === "infinite";
+var sampled = (m) => m.source === "js-style";
+var numbers = (v) => (v.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+function sameValues(r, y) {
+  if (norm(r.from) === norm(y.from) && norm(r.to) === norm(y.to)) return true;
+  if (!sampled(r) && !sampled(y)) return false;
+  const [a, b] = [[...numbers(r.from), ...numbers(r.to)], [...numbers(y.from), ...numbers(y.to)]];
+  const travel = Math.max(1, ...a.map((v, i) => Math.abs(v - (a[(i + a.length / 2) % a.length] ?? v))));
+  return a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= travel * 0.1);
+}
+var norm = (v) => v.replace(/\s+/g, "").replace(/(\D)0\./g, "$1.").toLowerCase();
+function compareMotion(reference, yours) {
+  const byStart = (list2) => [...list2].sort((a, b) => a.start_ms - b.start_ms);
+  const ref = byStart(reference);
+  const left = byStart(yours);
+  const rank = (list2, m) => list2.filter((o) => o.property === m.property && loops(o) === loops(m)).indexOf(m);
+  const pairs = [];
+  const kind = (m) => `${m.property}|${loops(m)}`;
+  const take = (r, y) => {
+    left.splice(left.indexOf(y), 1);
+    pairs.push([r, y]);
+  };
+  const unpaired = [];
+  for (const r of ref) {
+    const same = left.filter((y) => kind(y) === kind(r) && y.element === r.element);
+    if (same.length) take(r, same.reduce((a, b) => Math.abs(b.start_ms - r.start_ms) < Math.abs(a.start_ms - r.start_ms) ? b : a));
+    else unpaired.push(r);
+  }
+  const missing = [];
+  for (const r of unpaired) {
+    const options = left.filter((y) => kind(y) === kind(r));
+    if (!options.length) {
+      missing.push(r);
+      continue;
+    }
+    const cost = (y) => Math.abs(rank(yours, y) - rank(reference, r)) + Math.abs(y.start_ms - r.start_ms) / 2e3;
+    take(r, options.reduce((a, b) => cost(b) < cost(a) ? b : a));
+  }
+  pairs.sort((a, b) => a[0].start_ms - b[0].start_ms);
+  const shifts = pairs.filter(([r]) => !loops(r)).map(([r, y]) => y.start_ms - r.start_ms).sort((a, b) => a - b);
+  const offset = shifts.length ? shifts[Math.floor((shifts.length - 1) / 2)] : 0;
+  const differences = [];
+  let matched = 0;
+  for (const [r, y] of pairs) {
+    const found = [];
+    const add = (what, a, b) => found.push({ what, reference: a, yours: b });
+    if (!loops(r) && Math.abs(r.start_ms + offset - y.start_ms) > 30) add("start", ms(r.start_ms), ms(y.start_ms - offset));
+    if (Math.abs(r.duration_ms - y.duration_ms) > Math.max(30, r.duration_ms * 0.08)) add("duration", ms(r.duration_ms), ms(y.duration_ms));
+    const fitted = isFit(r.easing) || isFit(y.easing);
+    if (curveGap(r.easing, y.easing) > (fitted ? 0.1 : 0.05)) add("easing", r.easing, y.easing);
+    if (sampled(r) || sampled(y)) {
+    } else if ((r.count ?? 1) !== (y.count ?? 1)) add("elements", String(r.count ?? 1), String(y.count ?? 1));
+    else if (r.count && Math.abs((r.stagger_ms ?? 0) - (y.stagger_ms ?? 0)) > 10) add("stagger", ms(r.stagger_ms ?? 0), ms(y.stagger_ms ?? 0));
+    if (r.iterations !== y.iterations) add("repeats", String(r.iterations), String(y.iterations));
+    if (!sameValues(r, y)) add("values", `${r.from} \u2192 ${r.to}`, `${y.from} \u2192 ${y.to}`);
+    if (!found.length) matched++;
+    differences.push(...found.map((d) => ({ element: r.element === y.element ? r.element : `${r.element} \u2194 ${y.element}`, property: r.property, sampled: sampled(r) || sampled(y), ...d })));
+  }
+  return { offset_ms: offset, matched, total: ref.length, differences, missing, extra: left };
+}
+var cell2 = (s, max = 60) => {
+  const flat = s.replace(/\|/g, "\\|").replace(/\s+/g, " ");
+  return flat.length > max ? `${flat.slice(0, max - 1)}\u2026` : flat;
+};
+var MAX_ROWS = 30;
+function comparisonMarkdown(c) {
+  const out = [`**${c.matched} of ${c.total}** motions on the reference match yours.`];
+  if (Math.abs(c.offset_ms) > 30) {
+    out.push(`Your page's motion runs ${ms(Math.abs(c.offset_ms))} ${c.offset_ms > 0 ? "later" : "earlier"} overall; start times below have that removed.`);
+  }
+  if (c.differences.length) {
+    out.push(
+      "",
+      "| Element | Property | What | Reference | Yours |",
+      "| --- | --- | --- | --- | --- |",
+      ...c.differences.slice(0, MAX_ROWS).map((d) => `| ${cell2(d.element)} | ${d.property} | ${d.what} | ${cell2(d.reference)} | ${cell2(d.yours)} |`)
+    );
+    if (c.differences.length > MAX_ROWS) out.push(`
+\u2026and ${c.differences.length - MAX_ROWS} more differences.`);
+    const sampledRows = c.differences.filter((d) => d.sampled).length;
+    if (sampledRows) {
+      out.push(
+        `
+${sampledRows} of these involve motion set by a script (e.g. GSAP), which is sampled frame by frame and can vary between loads. Compare again before acting on a small gap there; CSS and Web Animations values are exact.`
+      );
+    }
+  }
+  const list2 = (title, rows) => rows.length ? ["", title, ...rows.slice(0, MAX_ROWS).map((m) => `- ${cell2(m.element)}: ${m.property} ${cell2(m.from)} \u2192 ${cell2(m.to)}, ${ms(m.duration_ms)} at ${ms(m.start_ms)}, ${m.easing}`)] : [];
+  out.push(...list2("**On the reference, missing from yours:**", c.missing), ...list2("**Only on yours:**", c.extra));
+  return out.join("\n");
+}
+
 // ../lib/engine/providers/anthropic.ts
 import Anthropic from "@anthropic-ai/sdk";
 
@@ -426,212 +749,6 @@ import { existsSync } from "node:fs";
 import ffmpegStatic from "ffmpeg-static";
 var bundled = ffmpegStatic;
 var FFMPEG = bundled && existsSync(bundled) ? bundled : "ffmpeg";
-
-// ../lib/engine/easing.ts
-function bezierAt([x1, y1, x2, y2], x) {
-  let lo = 0, hi = 1;
-  for (let i = 0; i < 24; i++) {
-    const t2 = (lo + hi) / 2;
-    if (3 * (1 - t2) ** 2 * t2 * x1 + 3 * (1 - t2) * t2 * t2 * x2 + t2 ** 3 < x) lo = t2;
-    else hi = t2;
-  }
-  const t = (lo + hi) / 2;
-  return 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t * t * y2 + t ** 3;
-}
-
-// ../lib/engine/capture.ts
-function installRecorder() {
-  const animations = [];
-  const seen = /* @__PURE__ */ new WeakSet();
-  const tracks = /* @__PURE__ */ new Map();
-  const MAX = 400;
-  const group = (el) => {
-    const cls = typeof el.className === "string" ? el.className.trim().split(/\s+/).slice(0, 3).join(".") : "";
-    return el.tagName.toLowerCase() + (el.id ? `#${el.id}` : "") + (cls ? `.${cls}` : "");
-  };
-  const label = (el, pseudo = "") => {
-    const text2 = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40);
-    return group(el) + pseudo + (text2 ? ` "${text2}"` : "");
-  };
-  const readAnimations = () => {
-    for (const a of document.getAnimations()) {
-      if (seen.has(a) || animations.length >= MAX || a.startTime === null) continue;
-      const fx = a.effect;
-      const el = fx?.target;
-      if (!fx || !el) continue;
-      seen.add(a);
-      const timing = fx.getComputedTiming();
-      const frames = fx.getKeyframes();
-      if (frames.length < 2 || !Number(timing.duration)) continue;
-      const skip = /* @__PURE__ */ new Set(["offset", "computedOffset", "easing", "composite"]);
-      const names = [...new Set(frames.flatMap((f) => Object.keys(f)))].filter((k) => !skip.has(k));
-      const props = names.flatMap((name) => {
-        const having = frames.filter((f) => f[name] != null);
-        const from = String(having[0]?.[name] ?? "");
-        const to = String(having[having.length - 1]?.[name] ?? "");
-        const mid = having.slice(1, -1).map((f) => String(f[name]));
-        if (from === to && mid.every((m) => m === from)) return [];
-        return [{ name, from, to: mid.length && mid.length < 4 ? [...mid, to].join(" \u2192 ") : to, easing: String(having[0]?.easing ?? "linear") }];
-      });
-      if (!props.length) continue;
-      const kind = a.constructor.name;
-      animations.push({
-        el: label(el, fx.pseudoElement ?? ""),
-        group: group(el) + (fx.pseudoElement ?? ""),
-        source: kind === "CSSAnimation" ? "css-animation" : kind === "CSSTransition" ? "css-transition" : "web-animation",
-        start: Number(a.startTime) + Number(timing.delay ?? 0),
-        duration: Number(timing.duration),
-        easing: String(timing.easing ?? "linear"),
-        iterations: timing.iterations === Infinity ? "infinite" : Number(timing.iterations ?? 1),
-        props
-      });
-    }
-  };
-  const dirty = /* @__PURE__ */ new Set();
-  const readStyles = (now) => {
-    for (const el of dirty) {
-      let t = tracks.get(el);
-      if (!t) {
-        if (tracks.size >= MAX) continue;
-        tracks.set(el, t = {});
-      }
-      const put = (prop, v) => {
-        if (!Number.isFinite(v)) return;
-        const tr = t[prop] ??= { el: label(el), group: group(el), prop, samples: [] };
-        if (tr.samples.length < 2e3) tr.samples.push([now, Math.round(v * 1e3) / 1e3]);
-      };
-      if (el.style.opacity) put("opacity", parseFloat(el.style.opacity));
-      if (el.style.transform && el.style.transform !== "none") {
-        try {
-          const m = new DOMMatrix(getComputedStyle(el).transform);
-          put("translateX", m.e);
-          put("translateY", m.f);
-          put("scale", Math.hypot(m.a, m.b));
-          put("rotate", Math.atan2(m.b, m.a) * 180 / Math.PI);
-        } catch {
-        }
-      }
-    }
-    dirty.clear();
-  };
-  new MutationObserver((list2) => {
-    for (const r of list2) if (r.target instanceof HTMLElement) dirty.add(r.target);
-  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["style"] });
-  const tick = () => {
-    try {
-      readAnimations();
-      if (dirty.size) readStyles(performance.now());
-    } catch {
-    }
-    requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  window.__motionlens = () => ({
-    origin: performance.timeOrigin,
-    animations,
-    tracks: [...tracks.values()].flatMap((t) => Object.values(t))
-  });
-}
-var NAMED = [
-  ["linear", [0, 0, 1, 1]],
-  ["ease", [0.25, 0.1, 0.25, 1]],
-  ["ease-in", [0.42, 0, 1, 1]],
-  ["ease-out", [0, 0, 0.58, 1]],
-  ["ease-in-out", [0.42, 0, 0.58, 1]],
-  ["cubic-bezier(0.22, 1, 0.36, 1)", [0.22, 1, 0.36, 1]],
-  ["cubic-bezier(0.16, 1, 0.3, 1)", [0.16, 1, 0.3, 1]],
-  ["cubic-bezier(0.33, 1, 0.68, 1)", [0.33, 1, 0.68, 1]],
-  ["cubic-bezier(0.65, 0, 0.35, 1)", [0.65, 0, 0.35, 1]],
-  ["cubic-bezier(0.76, 0, 0.24, 1)", [0.76, 0, 0.24, 1]],
-  ["cubic-bezier(0.32, 0, 0.67, 0)", [0.32, 0, 0.67, 0]],
-  ["cubic-bezier(0.34, 1.56, 0.64, 1)", [0.34, 1.56, 0.64, 1]]
-];
-function fitTrack(samples) {
-  const moves = [];
-  let run2 = [];
-  const flush = () => {
-    const pts = run2;
-    run2 = [];
-    if (pts.length < 5) return;
-    const [t0, from] = pts[0];
-    const [t1, to] = pts[pts.length - 1];
-    const span = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
-    if (span < 0.01 || Math.abs(to - from) < span * 0.2 || t1 - t0 < 60) return;
-    let best = "", err = Infinity;
-    for (const [name, curve] of NAMED) {
-      const e = pts.reduce((s, [t, v]) => s + Math.abs((v - from) / (to - from) - bezierAt(curve, (t - t0) / (t1 - t0))), 0) / pts.length;
-      if (e < err) [best, err] = [name, e];
-    }
-    const overshoots = pts.some(([, v]) => (v - from) / (to - from) > 1.02);
-    moves.push({ start: t0, duration: t1 - t0, from, to, easing: err < 0.05 ? `\u2248 ${best}` : overshoots ? "spring / overshoot" : `custom, nearest ${best}` });
-  };
-  for (const s of samples) {
-    const last = run2[run2.length - 1];
-    if (last && s[0] - last[0] > 100) flush();
-    if (run2.length === 1 && run2[0][1] === s[1]) run2 = [];
-    run2.push(s);
-  }
-  flush();
-  return moves;
-}
-var UNIT = { translateX: "px", translateY: "px", rotate: "deg" };
-function firstMotion(raw) {
-  const starts = raw.animations.filter((a) => a.iterations !== "infinite").map((a) => a.start);
-  return starts.length ? raw.origin + Math.min(...starts) : null;
-}
-function summarize(raw, clipStartEpochMs, clipMs) {
-  const shift = raw.origin - clipStartEpochMs;
-  const rows = [];
-  for (const a of raw.animations) {
-    for (const p of a.props) {
-      rows.push({
-        element: a.el,
-        group: a.group,
-        source: a.source,
-        property: p.name,
-        from: p.from,
-        to: p.to,
-        start_ms: Math.round(a.start + shift),
-        duration_ms: Math.round(a.duration),
-        // CSS puts the curve on keyframes; the Web Animations API may put it on the effect.
-        easing: a.easing !== "linear" ? a.easing : p.easing,
-        iterations: a.iterations
-      });
-    }
-  }
-  for (const t of raw.tracks) {
-    const unit = UNIT[t.prop] ?? "";
-    for (const m of fitTrack(t.samples)) {
-      const n = (v) => `${Math.round(v * 100) / 100}${unit}`;
-      rows.push({
-        element: t.el,
-        group: t.group,
-        source: "js-style",
-        property: t.prop,
-        from: n(m.from),
-        to: n(m.to),
-        start_ms: Math.round(m.start + shift),
-        duration_ms: Math.round(m.duration),
-        easing: m.easing,
-        iterations: 1
-      });
-    }
-  }
-  const inClip = (r) => r.start_ms < clipMs && (r.iterations === "infinite" || r.start_ms >= -100);
-  const groups = /* @__PURE__ */ new Map();
-  for (const r of rows.filter(inClip)) {
-    const round = r.source === "js-style" ? Math.round(r.duration_ms / 50) : r.duration_ms;
-    const key = [r.group, r.source, r.property, r.from, r.to, round, r.easing, r.iterations].join("|");
-    groups.set(key, [...groups.get(key) ?? [], r]);
-  }
-  return [...groups.values()].map((g) => {
-    g.sort((a, b) => a.start_ms - b.start_ms);
-    const { group: _group, ...first } = g[0];
-    if (g.length === 1) return first;
-    const stagger = Math.round((g[g.length - 1].start_ms - first.start_ms) / (g.length - 1));
-    return { ...first, count: g.length, stagger_ms: stagger };
-  }).sort((a, b) => a.start_ms - b.start_ms).slice(0, 40);
-}
 
 // ../lib/safe-url.ts
 import { lookup } from "node:dns/promises";
@@ -2315,6 +2432,35 @@ server.tool(
 Times count from ${(target.interaction ?? "load") === "load" ? "the first paint" : "300ms before the interaction"}. An easing marked \u2248 is the closest fit to values set by a script; the rest are exact.` : "No DOM animation ran while filming. Try another `interaction` or a longer `seconds`. If the motion is canvas, WebGL or video, use analyze_url.";
     const content = [{ type: "text", text: text2 }];
     if (final) content.push({ type: "image", data: final.toString("base64"), mimeType: "image/jpeg" });
+    return { content };
+  })
+);
+server.tool(
+  "compare_urls",
+  "Check that an animation you built matches a reference: films both pages the same way, reads the exact motion on each, and lists every difference in start time, duration, easing, stagger, repeats and from \u2192 to values, plus motion missing from yours or only on yours. No AI model and no API key. Use it after recreating an animation, e.g. reference https://linear.app and yours http://localhost:3000, then fix what it lists and run it again.",
+  {
+    reference: z.string().url().describe("The page to match, e.g. https://linear.app."),
+    yours: z.string().url().describe("Your page, e.g. http://localhost:3000."),
+    interaction: page.interaction,
+    selector: z.string().max(300).optional().describe("CSS selector to hover or click on the reference page."),
+    your_selector: z.string().max(300).optional().describe("The same element on your page, if its selector differs."),
+    seconds: page.seconds,
+    viewport: page.viewport
+  },
+  ({ reference, yours, selector, your_selector, seconds = 5, ...shared2 }) => attempt("compare_urls", async () => {
+    const theirs = await film({ ...shared2, url: reference, selector, seconds }, 30, true);
+    const mine = await film({ ...shared2, url: yours, selector: your_selector ?? selector, seconds }, 30, true);
+    if (!theirs.measured.length) {
+      return { content: [{ type: "text", text: "No DOM animation ran on the reference page while filming. Try another `interaction` or a longer `seconds`; canvas, WebGL and video can't be measured." }] };
+    }
+    const text2 = `${comparisonMarkdown(compareMotion(theirs.measured, mine.measured))}
+
+Motions are paired by property and order, because the pages use different selectors. Times count from each page's first paint${(shared2.interaction ?? "load") === "load" ? "" : " (300ms before the interaction)"}. Small gaps a viewer can't see are treated as a match.`;
+    const content = [{ type: "text", text: text2 }];
+    for (const [label, shot] of [["Reference, final frame:", theirs.final], ["Yours, final frame:", mine.final]]) {
+      if (!shot) continue;
+      content.push({ type: "text", text: label }, { type: "image", data: shot.toString("base64"), mimeType: "image/jpeg" });
+    }
     return { content };
   })
 );

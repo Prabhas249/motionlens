@@ -32,3 +32,16 @@ test("summarize moves times onto the clip's clock and folds siblings into a stag
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].start_ms, rows[0].count, rows[0].stagger_ms, rows[0].easing], [600, 3, 80, "ease-out"]);
 });
+
+test("a stagger is the delays the page set, not a frame the browser lost", () => {
+  const anim = (start: number, delay: number) => ({
+    el: "p", group: "p", source: "css-animation" as const, start, delay, duration: 640,
+    easing: "ease", iterations: 1, props: [{ name: "opacity", from: "0", to: "1", easing: "ease" }],
+  });
+  // The second paragraph began 17ms late (a busy main thread); its delay is still 90ms after the first.
+  const [row] = summarize({ origin: 0, animations: [anim(50, 0), anim(157, 90)], tracks: [] }, 0, 3000);
+  assert.deepEqual([row.count, row.stagger_ms, row.start_ms], [2, 90, 50]);
+  // Siblings started far apart (each when it scrolled in) keep the measured gap.
+  const [apart] = summarize({ origin: 0, animations: [anim(50, 0), anim(650, 0)], tracks: [] }, 0, 3000);
+  assert.equal(apart.stagger_ms, 600);
+});

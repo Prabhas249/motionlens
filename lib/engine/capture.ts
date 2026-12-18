@@ -8,6 +8,8 @@ type RawAnimation = {
   el: string; group: string;
   source: "css-animation" | "css-transition" | "web-animation";
   start: number; duration: number; easing: string; iterations: number | "infinite";
+  /** The delay the page set. `start` includes it; `start - delay` is when the browser began the animation. */
+  delay?: number;
   props: { name: string; from: string; to: string; easing: string }[];
 };
 type RawTrack = { el: string; group: string; prop: string; samples: [number, number][] };
@@ -56,6 +58,7 @@ export function installRecorder() {
         group: group(el) + (fx.pseudoElement ?? ""),
         source: kind === "CSSAnimation" ? "css-animation" : kind === "CSSTransition" ? "css-transition" : "web-animation",
         start: Number(a.startTime) + Number(timing.delay ?? 0),
+        delay: Number(timing.delay ?? 0),
         duration: Number(timing.duration),
         easing: String(timing.easing ?? "linear"),
         iterations: timing.iterations === Infinity ? "infinite" : Number(timing.iterations ?? 1),
@@ -111,7 +114,7 @@ export function installRecorder() {
   });
 }
 
-const NAMED: [string, [number, number, number, number]][] = [
+export const NAMED: [string, [number, number, number, number]][] = [
   ["linear", [0, 0, 1, 1]],
   ["ease", [0.25, 0.1, 0.25, 1]],
   ["ease-in", [0.42, 0, 1, 1]],
@@ -166,7 +169,7 @@ export function firstMotion(raw: RawCapture): number | null {
 
 export function summarize(raw: RawCapture, clipStartEpochMs: number, clipMs: number): MeasuredMotion[] {
   const shift = raw.origin - clipStartEpochMs;
-  type Row = MeasuredMotion & { group: string };
+  type Row = MeasuredMotion & { group: string; delay?: number };
   const rows: Row[] = [];
   for (const a of raw.animations) {
     for (const p of a.props) {
@@ -174,7 +177,7 @@ export function summarize(raw: RawCapture, clipStartEpochMs: number, clipMs: num
         element: a.el, group: a.group, source: a.source, property: p.name, from: p.from, to: p.to,
         start_ms: Math.round(a.start + shift), duration_ms: Math.round(a.duration),
         // CSS puts the curve on keyframes; the Web Animations API may put it on the effect.
-        easing: a.easing !== "linear" ? a.easing : p.easing, iterations: a.iterations,
+        easing: a.easing !== "linear" ? a.easing : p.easing, iterations: a.iterations, delay: a.delay,
       });
     }
   }
@@ -202,9 +205,15 @@ export function summarize(raw: RawCapture, clipStartEpochMs: number, clipMs: num
   return [...groups.values()]
     .map((g): MeasuredMotion => {
       g.sort((a, b) => a.start_ms - b.start_ms);
-      const { group: _group, ...first } = g[0];
+      const { group: _group, delay: _delay, ...first } = g[0];
       if (g.length === 1) return first;
-      const stagger = Math.round((g[g.length - 1].start_ms - first.start_ms) / (g.length - 1));
+      const last = g[g.length - 1];
+      // Siblings the browser began within a frame or two of each other were started together, and any
+      // gap between their actual starts is the browser being busy. Their own delays are the real stagger.
+      const begins = g.map((r) => r.start_ms - (r.delay ?? 0));
+      const together = g.every((r) => r.delay !== undefined) && Math.max(...begins) - Math.min(...begins) <= 34;
+      const spread = together ? last.delay! - g[0].delay! : last.start_ms - first.start_ms;
+      const stagger = Math.round(spread / (g.length - 1));
       return { ...first, count: g.length, stagger_ms: stagger };
     })
     .sort((a, b) => a.start_ms - b.start_ms)
