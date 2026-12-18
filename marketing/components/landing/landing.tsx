@@ -4,6 +4,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { siteConfig } from "@marketing/lib/config";
 import { LINEAR_SAMPLE, shortEasing } from "@marketing/lib/linear-sample";
 import { HeroStage } from "./hero-stage";
+import { Plate } from "./plate";
 import { UrlForm } from "./url-form";
 import { ClipCard, CopyCommand, type Clip } from "./client-bits";
 
@@ -18,9 +19,9 @@ const gap = "pt-[clamp(96px,12vw,168px)]";
 
 export function Hero() {
   return (
-    <section id="hero" className="pt-[clamp(48px,7vw,96px)]">
+    <section id="hero" className="overflow-x-clip pt-[clamp(36px,5vw,72px)]">
       <div className={`${wrap} flex flex-col items-center text-center`}>
-        <h1 className="text-balance text-[clamp(40px,6vw,76px)] font-medium leading-[1] tracking-[-0.05em]">
+        <h1 className="text-balance text-[clamp(38px,5.2vw,68px)] font-medium leading-[1] tracking-[-0.05em]">
           Every animation, measured.
           <span className="block text-[#9aa0a6]">Exact timings for your AI agent.</span>
         </h1>
@@ -31,13 +32,19 @@ export function Hero() {
         <UrlForm className="mt-8" />
       </div>
 
-      {/* The place: one blue field, and the window stands in it. */}
-      <div className={`${wrap} mt-[clamp(40px,5vw,64px)]`}>
-        <div className="rounded-[32px] bg-[#2A48F0] p-[clamp(10px,3vw,40px)]">
-          <HeroStage />
-          <p className="px-2 pt-5 pb-1 text-center text-[14px] text-white/80">
-            Left: {LINEAR_SAMPLE.site}&apos;s page load, rebuilt from nothing but what MotionLens measured. Right: the
-            measurement, playing in step.
+      {/* The place: Muybridge's gallop, and the window stands in it. */}
+      <div className="relative mt-[clamp(28px,3.5vw,48px)]">
+        <div className="pointer-events-none absolute inset-x-0 top-0 [mask-image:linear-gradient(to_bottom,transparent,black_9%,black_78%,transparent)]">
+          <Plate className="max-sm:-ml-[45%] max-sm:w-[190%]" />
+        </div>
+        <div className={`${wrap} relative pt-[clamp(150px,15vw,230px)]`}>
+          <div className="mx-auto max-w-[1080px]">
+            <HeroStage />
+          </div>
+          <p className="mx-auto mt-6 max-w-[64ch] text-pretty text-center text-[14px] leading-[1.6] text-[#5d646a]">
+            In 1878 Eadweard Muybridge filmed a galloping horse, a frame every 1/25 of a second, to see how it really
+            moves. MotionLens does the same for interfaces. Above:{" "}
+            <span className="text-[#0B0B0C]">{LINEAR_SAMPLE.site}&apos;s page load, rebuilt from nothing but our numbers.</span>
           </p>
         </div>
       </div>
@@ -154,7 +161,7 @@ const CSS = `/* ${LINEAR_SAMPLE.site}, headline: measured, not guessed */
 
 export function Code() {
   return (
-    <section className={`${wrap} ${gap} grid items-center gap-12 md:grid-cols-[0.9fr_1.1fr]`}>
+    <section className={`${wrap} ${gap} grid grid-cols-1 items-center gap-12 md:grid-cols-[0.9fr_1.1fr]`}>
       <div>
         <h2 className={h2}>Code with the measured numbers in it</h2>
         <p className={say}>
@@ -191,8 +198,8 @@ const MCP = `claude mcp add --transport http motionlens https://motionlens.dev/a
 
 export function Editor() {
   return (
-    <section id="agents" className={`${wrap} ${gap} grid items-center gap-12 md:grid-cols-[1.1fr_0.9fr]`}>
-      <div className="order-2 space-y-4 md:order-1">
+    <section id="agents" className={`${wrap} ${gap} grid grid-cols-1 items-center gap-12 md:grid-cols-[1.1fr_0.9fr]`}>
+      <div className="order-2 min-w-0 space-y-4 md:order-1">
         <CopyCommand label="Claude Code" command={MCP} />
         <div className="rounded-[14px] bg-[#F4F3EF] px-5 py-4 text-[15px] leading-[1.55]">
           <span className="text-[#8a9096]">You:</span> measure the hero on linear.app and rebuild it in our landing page
@@ -219,7 +226,7 @@ export function Editor() {
 export function OpenSource() {
   return (
     <section className={`${wrap} ${gap}`}>
-      <div className="grid gap-10 rounded-[32px] bg-[#0B0B0C] p-[clamp(28px,5vw,64px)] text-white md:grid-cols-[1.2fr_0.8fr] md:items-end">
+      <div className="grid grid-cols-1 gap-10 rounded-[32px] bg-[#0B0B0C] p-[clamp(28px,5vw,64px)] text-white md:grid-cols-[1.2fr_0.8fr] md:items-end">
         <div>
           <h2 className={h2}>Open source, MIT</h2>
           <p className="mt-5 max-w-[52ch] text-pretty text-[17px] leading-[1.6] text-white/65">
@@ -321,7 +328,7 @@ const FAQ = [
 
 export function Faq() {
   return (
-    <section id="faq" className={`${wrap} ${gap} grid gap-10 md:grid-cols-[0.8fr_1.2fr]`}>
+    <section id="faq" className={`${wrap} ${gap} grid grid-cols-1 gap-10 md:grid-cols-[0.8fr_1.2fr]`}>
       <h2 className={h2}>Questions</h2>
       <div className="divide-y divide-[#e6e4de] border-y border-[#e6e4de]">
         {FAQ.map((f) => (
@@ -348,7 +355,7 @@ export function Closing() {
       <div className="relative overflow-hidden bg-[#2A48F0] py-[clamp(80px,10vw,140px)] text-white">
         <BrandMark className="pointer-events-none absolute top-1/2 right-[4%] h-[130%] w-auto -translate-y-1/2 text-white/[0.1]" />
         <div className={`${wrap} relative`}>
-          <h2 className="max-w-[16ch] text-balance text-[clamp(40px,6vw,76px)] font-medium leading-[1] tracking-[-0.05em]">
+          <h2 className="max-w-[16ch] text-balance text-[clamp(38px,5.2vw,68px)] font-medium leading-[1] tracking-[-0.05em]">
             Measure your first animation
           </h2>
           <UrlForm tone="blue" className="mt-10" />
