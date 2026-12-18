@@ -8,14 +8,25 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { ChevronLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { useSearchParams } from "next/navigation";
 
 export function AuthPage() {
+	// Set by the callback when a guest tried to attach a Google account that already has MotionLens.
+	const existing = useSearchParams().get("existing") === "1";
+
 	async function signInWithGoogle() {
 		const supabase = createClient();
-		await supabase.auth.signInWithOAuth({
-			provider: "google",
-			options: { redirectTo: `${window.location.origin}/auth/callback` },
-		});
+		const redirectTo = `${window.location.origin}/auth/callback`;
+		const { data } = await supabase.auth.getUser();
+		// A guest signing in keeps their runs: attach Google to the guest account
+		// instead of starting a new one. Falls back to a plain sign-in if linking
+		// is off, or if that Google account already has its own MotionLens account.
+		if (data.user?.is_anonymous && !existing) {
+			const { error } = await supabase.auth.linkIdentity({ provider: "google", options: { redirectTo } });
+			if (!error) return;
+		}
+		if (data.user?.is_anonymous) await supabase.auth.signOut();
+		await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
 	}
 
 	return (
@@ -58,11 +69,13 @@ export function AuthPage() {
 				<div className="mx-auto space-y-5 sm:w-sm">
 					<Logo className="size-6 lg:hidden" />
 					<div className="flex flex-col space-y-1">
-						<h1 className="font-bold text-2xl tracking-wide">
-							Sign In or Join Now!
+						<h1 className="text-2xl font-medium tracking-[-0.025em]">
+							{existing ? "You already have an account" : "Sign in to MotionLens"}
 						</h1>
 						<p className="text-base text-muted-foreground">
-							Sign in or create your MotionLens account.
+							{existing
+								? "That Google account already has MotionLens. Continue to open it. Runs from this guest session stay behind."
+								: "Optional. You can measure without an account. Signing in keeps your history and API keys."}
 						</p>
 					</div>
 					<div className="space-y-2">

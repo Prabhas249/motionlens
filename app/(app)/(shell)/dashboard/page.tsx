@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { EMPTY_DRAFT, MeasureComposer, type Draft } from "@/components/measure-composer"
 import { RunStatus, type Step } from "@/components/run-status"
 import type { MeasuredMotion } from "@/lib/engine/types"
+import { ensureSession, GUEST_OFF } from "@/lib/guest"
 import {
   BlueprintView,
   type Blueprint,
@@ -165,6 +166,7 @@ export default function Page() {
     setRun({ kind: "url", name: host, seconds })
     setPhase("recording")
     try {
+      if (!(await ensureSession())) throw new Error(GUEST_OFF)
       const r = await fetch("/api/record-url", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -221,6 +223,13 @@ export default function Page() {
 
     // 1) Presigned upload straight to R2 — no size limit, real upload progress.
     let clipKey: string
+    if (!(await ensureSession())) {
+      if (runRef.current !== run) return
+      startingRef.current = false
+      setError(GUEST_OFF)
+      setPhase("error")
+      return
+    }
     try {
       const r = await fetch("/api/clip-upload-url", {
         method: "POST",

@@ -8,6 +8,8 @@ export type Profile = {
   avatar: string;
   credits: number;
   plan: string;
+  /** A guest session (anonymous sign-in) rather than a real account. */
+  guest: boolean;
   settings: Record<string, unknown>;
 };
 
@@ -41,6 +43,7 @@ export async function getProfile(): Promise<Profile | null> {
     avatar: meta.avatar_url || meta.picture || "",
     credits: (data?.credits as number) ?? 0,
     plan: (data?.plan as string) ?? "free",
+    guest: !!user.is_anonymous,
     settings: (data?.settings as Record<string, unknown>) ?? {},
   };
 }

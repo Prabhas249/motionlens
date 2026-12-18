@@ -16,24 +16,31 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { UserIcon, SettingsIcon, CreditCardIcon, LogOutIcon } from "lucide-react";
+import Link from "next/link";
+import { UserIcon, SettingsIcon, CreditCardIcon, LogOutIcon, LogInIcon } from "lucide-react";
 
 export function NavUser() {
 	const router = useRouter();
+	// "none" until we know; then signed out, a guest session, or a real account.
+	const [state, setState] = useState<"none" | "out" | "guest" | "user">("none");
 	const [user, setUser] = useState({ name: "Account", email: "", avatar: "" });
 
 	useEffect(() => {
 		const supabase = createClient();
-		supabase.auth.getUser().then(({ data }) => {
-			const u = data.user;
-			if (!u) return;
+		const read = (u: import("@supabase/supabase-js").User | null) => {
+			if (!u) return setState("out");
+			if (u.is_anonymous) return setState("guest");
 			const meta = u.user_metadata ?? {};
 			setUser({
 				name: meta.full_name || meta.name || u.email?.split("@")[0] || "Account",
 				email: u.email || "",
 				avatar: meta.avatar_url || meta.picture || "",
 			});
-		});
+			setState("user");
+		};
+		supabase.auth.getUser().then(({ data }) => read(data.user));
+		const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => read(session?.user ?? null));
+		return () => sub.subscription.unsubscribe();
 	}, []);
 
 	async function signOut() {
@@ -41,6 +48,20 @@ export function NavUser() {
 		await supabase.auth.signOut();
 		router.push("/login");
 		router.refresh();
+	}
+
+	if (state === "none") return <span className="size-8" />;
+	if (state !== "user") {
+		return (
+			<Link
+				href="/login"
+				title={state === "guest" ? "You're using MotionLens as a guest. Sign in to keep your runs." : undefined}
+				className="inline-flex h-8 items-center gap-1.5 rounded-full bg-foreground px-3.5 text-[13px] font-medium text-background transition-transform duration-150 ease-out active:scale-[0.96]"
+			>
+				<LogInIcon className="size-3.5" aria-hidden />
+				{state === "guest" ? "Save your work" : "Sign in"}
+			</Link>
+		);
 	}
 
 	return (

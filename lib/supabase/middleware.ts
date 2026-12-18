@@ -31,15 +31,16 @@ export async function updateSession(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
 
-  // Lock the app behind auth.
-  if (!user && (path.startsWith("/dashboard") || path.startsWith("/projects"))) {
+  // The dashboard is open to everyone: a guest session is created on the first run.
+  // Account pages still need a real sign-in.
+  if ((!user || user.is_anonymous) && path.startsWith("/settings")) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
 
-  // Already signed in? Skip the login screen.
-  if (user && path === "/login") {
+  // Already signed in? Skip the login screen. Guests may still come here to sign in.
+  if (user && !user.is_anonymous && path === "/login") {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url);
