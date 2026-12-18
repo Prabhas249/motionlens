@@ -15,25 +15,10 @@ interface TypingAnimationProps extends MotionProps {
   delay?: number
   pauseDelay?: number
   loop?: boolean
-  as?: React.ElementType
   startOnView?: boolean
   showCursor?: boolean
   blinkCursor?: boolean
   cursorStyle?: "line" | "block" | "underscore"
-}
-
-// One motion component per element type, made once: a new one each render would remount
-// the text on every letter typed.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the element type varies with `as`
-type AnyMotion = React.ComponentType<any>
-const motionComponents = new Map<React.ElementType, AnyMotion>()
-function motionFor(tag: React.ElementType): AnyMotion {
-  let made = motionComponents.get(tag)
-  if (!made) {
-    made = motion.create(tag, { forwardMotionProps: true })
-    motionComponents.set(tag, made)
-  }
-  return made
 }
 
 export function TypingAnimation({
@@ -46,15 +31,12 @@ export function TypingAnimation({
   delay = 0,
   pauseDelay = 1000,
   loop = false,
-  as: Component = "span",
   startOnView = true,
   showCursor = true,
   blinkCursor = true,
   cursorStyle = "line",
   ...props
 }: TypingAnimationProps) {
-  const MotionComponent = motionFor(Component)
-
   const [displayedText, setDisplayedText] = useState<string>("")
   const [currentWordIndex, setCurrentWordIndex] = useState(0)
   const [currentCharIndex, setCurrentCharIndex] = useState(0)
@@ -167,7 +149,7 @@ export function TypingAnimation({
   }
 
   return (
-    <MotionComponent
+    <motion.span
       ref={elementRef}
       className={cn("leading-[5rem] tracking-[-0.02em]", className)}
       {...props}
@@ -180,6 +162,6 @@ export function TypingAnimation({
           {getCursorChar()}
         </span>
       )}
-    </MotionComponent>
+    </motion.span>
   )
 }
