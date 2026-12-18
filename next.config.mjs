@@ -6,7 +6,7 @@ const nextConfig = {
   // sharp ships platform-specific native binaries as optional dependencies
   // (@img/sharp-linux-x64). Left to the bundler they can be dropped from the
   // function, and a route that imports sharp then fails to evaluate at all.
-  serverExternalPackages: ["ffmpeg-static", "@sparticuz/chromium", "puppeteer-core", "sharp"],
+  serverExternalPackages: ["ffmpeg-static", "@sparticuz/chromium", "puppeteer-core", "@puppeteer/browsers", "sharp"],
   outputFileTracingIncludes: {
     "/api/analyze": ["./node_modules/ffmpeg-static/**", "./node_modules/sharp/**", "./node_modules/@img/**"],
     // The health probe imports sharp itself to prove the binary is present, so

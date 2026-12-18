@@ -107,6 +107,8 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
   const puppeteer = await import("puppeteer-core");
   const dir = await mkdtemp(join(tmpdir(), "mlrec-"));
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
+  // Set before anything can throw, so the screenshot poller below always stops.
+  let polling = false;
   try {
     browser = await at("launch", () =>
       puppeteer.launch({
@@ -139,6 +141,23 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
       maxHeight: height,
       everyNthFrame: 1,
     });
+    // Some Linux Chromium builds (the one on our server among them) send only a frame or two from
+    // the screencast. Until it proves it works, also take screenshots as fast as the browser allows;
+    // the poller stops itself as soon as the screencast has sent a few frames.
+    const polled: { data: string; ts: number; got: number }[] = [];
+    polling = true;
+    const poller = (async () => {
+      while (polling && all.length < 5 && cdp.connection()) {
+        // A screenshot can stall while the page navigates; never let one hold up the recording.
+        const shot = await Promise.race([
+          cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 72 }).catch(() => null),
+          new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+        ]);
+        const now = Date.now() / 1000;
+        if (shot?.data) polled.push({ data: shot.data, ts: now, got: now });
+        else await new Promise((r) => setTimeout(r, 50));
+      }
+    })();
     // Filming starts before navigation, so the first frames of an entrance are never lost.
     await at("load", () => page.goto(url, { waitUntil: "domcontentloaded", timeout: 25000 }));
 
@@ -178,6 +197,8 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     }
     const left = clipStart + seconds * 1000 - Date.now();
     if (left > 0) await new Promise((r) => setTimeout(r, left));
+    polling = false;
+    await Promise.race([poller, new Promise((r) => setTimeout(r, 1600))]);
     await cdp.send("Page.stopScreencast").catch(() => {});
     let raw = await page
       .evaluate(() => (window as unknown as { __motionlens?: () => RawCapture }).__motionlens?.() ?? null)
@@ -199,6 +220,8 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
 
     // Keep the last frame painted before the clip starts: it is what was on screen at 0ms.
     toWallClock(all);
+    // A working screencast is exact (a frame per paint); the screenshots are the stand-in.
+    if (all.length < 5 && polled.length > all.length) all.splice(0, all.length, ...polled);
     const t0 = clipStart / 1000;
     const before = all.filter((f) => f.ts <= t0).pop();
     const frames = [...(before ? [{ ...before, ts: t0 }] : []), ...all.filter((f) => f.ts > t0)];
@@ -237,6 +260,7 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     );
     return { video: await readFile(out), measured, final };
   } finally {
+    polling = false;
     if (browser) await browser.close().catch(() => {});
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
