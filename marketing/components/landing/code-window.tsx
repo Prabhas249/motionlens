@@ -86,7 +86,7 @@ export function CodeWindow() {
   const f = FILES[tab];
   return (
     <div className="overflow-hidden rounded-[14px] bg-[#0d0e11] text-[#e8e8e6] shadow-[0_0_0_1px_rgb(255_255_255/0.06),0_30px_80px_-30px_rgb(10_20_80/0.7)]">
-      <div role="tablist" aria-label="Export as" className="flex gap-1 overflow-hidden border-b border-white/[0.07] px-2 pt-2">
+      <div role="tablist" aria-label="Export as" className="flex flex-wrap gap-1 border-b border-white/[0.07] px-2 pt-2">
         {(Object.keys(FILES) as Tab[]).map((k) => (
           <button
             key={k}
