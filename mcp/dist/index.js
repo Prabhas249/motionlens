@@ -127,6 +127,7 @@ function installRecorder() {
         group: group(el) + (fx.pseudoElement ?? ""),
         source: kind === "CSSAnimation" ? "css-animation" : kind === "CSSTransition" ? "css-transition" : "web-animation",
         start: Number(a.startTime) + Number(timing.delay ?? 0),
+        delay: Number(timing.delay ?? 0),
         duration: Number(timing.duration),
         easing: String(timing.easing ?? "linear"),
         iterations: timing.iterations === Infinity ? "infinite" : Number(timing.iterations ?? 1),
@@ -242,7 +243,8 @@ function summarize(raw, clipStartEpochMs, clipMs) {
         duration_ms: Math.round(a.duration),
         // CSS puts the curve on keyframes; the Web Animations API may put it on the effect.
         easing: a.easing !== "linear" ? a.easing : p.easing,
-        iterations: a.iterations
+        iterations: a.iterations,
+        delay: a.delay
       });
     }
   }
@@ -273,9 +275,13 @@ function summarize(raw, clipStartEpochMs, clipMs) {
   }
   return [...groups.values()].map((g) => {
     g.sort((a, b) => a.start_ms - b.start_ms);
-    const { group: _group, ...first } = g[0];
+    const { group: _group, delay: _delay, ...first } = g[0];
     if (g.length === 1) return first;
-    const stagger = Math.round((g[g.length - 1].start_ms - first.start_ms) / (g.length - 1));
+    const last = g[g.length - 1];
+    const begins = g.map((r) => r.start_ms - (r.delay ?? 0));
+    const together = g.every((r) => r.delay !== void 0) && Math.max(...begins) - Math.min(...begins) <= 34;
+    const spread = together ? last.delay - g[0].delay : last.start_ms - first.start_ms;
+    const stagger = Math.round(spread / (g.length - 1));
     return { ...first, count: g.length, stagger_ms: stagger };
   }).sort((a, b) => a.start_ms - b.start_ms).slice(0, 40);
 }
