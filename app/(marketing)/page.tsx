@@ -30,9 +30,9 @@ export default function Home() {
       />
       <Hero />
       <TwoWays />
-      <Examples />
       <Code />
       <Editor />
+      <Examples />
       <OpenSource />
       <Pricing />
       <Faq />
