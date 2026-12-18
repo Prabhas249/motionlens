@@ -79,7 +79,8 @@ export async function POST(req: Request) {
   } catch (e) {
     const stage = e instanceof RecordError ? e.stage : "unknown";
     console.error(`[record-url] failed at ${stage}:`, url, e instanceof Error ? e.message : e);
-    return Response.json({ error: FAILED[stage], stage }, { status: 502 });
+    const detail = e instanceof RecordError ? e.detail : undefined;
+    return Response.json({ error: FAILED[stage], stage, ...(detail && { detail }) }, { status: 502 });
   }
 
   const clipKey = `${uid}/raw/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.mp4`;
