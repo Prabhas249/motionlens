@@ -205,8 +205,10 @@ export function Examples() {
     <section id="examples" className={`${wrap} ${gap}`}>
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
-          <h2 className={h2}>Measured from real products</h2>
-          <p className={say}>Motion people bookmark, turned into specs an agent can rebuild.</p>
+          <h2 className={h2}>
+            Measured from real products.
+            <span className="block text-[#9aa0a6]">Motion people bookmark, ready to rebuild.</span>
+          </h2>
         </div>
         <Link
           href="/animations"
@@ -385,14 +387,25 @@ export function Pricing() {
   ];
   return (
     <section id="pricing" className={`${wrap} ${gap}`}>
-      <h2 className={h2}>Start free. Pay when you use it a lot.</h2>
+      <h2 className={h2}>
+        Start free.
+        <span className="block text-[#9aa0a6]">Pay when you measure a lot.</span>
+      </h2>
       <p className={say}>A standard analysis is 2 credits, a precision one is 3. Code export never costs anything.</p>
-      <div className="mt-12 grid gap-4 md:grid-cols-3">
+      <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3">
         {plans.map((p) => (
           <article
             key={p.name}
-            className={`flex flex-col rounded-[26px] p-8 ${p.dark ? "bg-[#0B0B0C] text-white" : "bg-[#F4F3EF]"}`}
+            className={`relative isolate flex flex-col overflow-hidden rounded-[24px] p-8 ${
+              p.dark
+                ? "bg-[#1d33b8] text-white shadow-[0_30px_70px_-30px_rgb(29_51_184/0.7)]"
+                : "bg-white shadow-[0_0_0_1px_rgb(15_23_80/0.08),0_1px_2px_rgb(15_23_80/0.04)]"
+            }`}
           >
+            {p.dark && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src="/landing/frames/04.webp" alt="" loading="lazy" className="absolute inset-0 -z-10 size-full object-cover opacity-[0.16] mix-blend-luminosity" />
+            )}
             <h3 className="text-[17px] font-medium">{p.name}</h3>
             <p className={`text-[14px] ${p.dark ? "text-white/60" : "text-[#5d646a]"}`}>{p.description}</p>
             <p className="mt-6 text-[44px] font-medium tracking-[-0.04em] tabular-nums">
@@ -407,7 +420,7 @@ export function Pricing() {
             <Link
               href={p.href}
               className={`mt-auto inline-flex h-11 items-center justify-center rounded-full text-[15px] font-medium transition-transform duration-150 ease-out active:scale-[0.96] ${
-                p.dark ? "bg-white text-[#0B0B0C]" : "bg-[#0B0B0C] text-white"
+                p.dark ? "bg-white text-[#1d33b8]" : "bg-[#0B0B0C] text-white"
               }`}
             >
               {p.cta}
