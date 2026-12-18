@@ -6,6 +6,7 @@ export const RELEASES: Release[] = [
     date: "2026-12-18",
     title: "Measure without an account",
     items: [
+      { text: "GSAP and other script-driven motion reads its true start: from values, durations and staggers now match what the code asked for, and pages animated only by script are no longer missed.", pr: 62 },
       { text: "When a page has animations that only play on scroll, the run says how many and suggests Scroll. Custom properties a script animates are measured too.", pr: 61 },
       { text: "Measuring a page shows its exact timings as soon as filming ends, with a copy button, while the blueprint is still being written.", pr: 56 },
       { text: "Running the same clip with the same settings again returns your earlier analysis instantly, and spends no credits.", pr: 55 },

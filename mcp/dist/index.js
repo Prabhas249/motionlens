@@ -138,6 +138,19 @@ function installRecorder() {
     }
   };
   const dirty = /* @__PURE__ */ new Set();
+  const before = /* @__PURE__ */ new Map();
+  const scratch = document.createElement("div");
+  const baseOf = (old) => {
+    scratch.style.cssText = old;
+    const out = { opacity: scratch.style.opacity ? parseFloat(scratch.style.opacity) : 1 };
+    const tf = scratch.style.transform;
+    try {
+      const m = new DOMMatrix(tf && tf !== "none" ? tf : void 0);
+      Object.assign(out, { translateX: m.e, translateY: m.f, scale: Math.hypot(m.a, m.b), rotate: Math.atan2(m.b, m.a) * 180 / Math.PI });
+    } catch {
+    }
+    return out;
+  };
   const readStyles = (now) => {
     for (const el of dirty) {
       let t = tracks.get(el);
@@ -147,7 +160,7 @@ function installRecorder() {
       }
       const put = (prop, v, unit) => {
         if (!Number.isFinite(v)) return;
-        const tr = t[prop] ??= { el: label(el), group: group(el), prop, samples: [], unit };
+        const tr = t[prop] ??= { el: label(el), group: group(el), prop, samples: [], unit, base: before.get(el)?.[prop] };
         if (tr.samples.length < 2e3) tr.samples.push([now, Math.round(v * 1e3) / 1e3]);
       };
       if (el.style.opacity) put("opacity", parseFloat(el.style.opacity));
@@ -171,8 +184,12 @@ function installRecorder() {
     dirty.clear();
   };
   new MutationObserver((list2) => {
-    for (const r of list2) if (r.target instanceof HTMLElement) dirty.add(r.target);
-  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["style"] });
+    for (const r of list2) {
+      if (!(r.target instanceof HTMLElement)) continue;
+      if (!before.has(r.target) && !tracks.has(r.target) && before.size < MAX * 4) before.set(r.target, baseOf(r.oldValue ?? ""));
+      dirty.add(r.target);
+    }
+  }).observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["style"] });
   const tick = () => {
     try {
       readAnimations();
@@ -196,6 +213,8 @@ var NAMED = [
   ["ease-in", [0.42, 0, 1, 1]],
   ["ease-out", [0, 0, 0.58, 1]],
   ["ease-in-out", [0.42, 0, 0.58, 1]],
+  ["cubic-bezier(0.5, 1, 0.89, 1)", [0.5, 1, 0.89, 1]],
+  ["cubic-bezier(0.25, 1, 0.5, 1)", [0.25, 1, 0.5, 1]],
   ["cubic-bezier(0.22, 1, 0.36, 1)", [0.22, 1, 0.36, 1]],
   ["cubic-bezier(0.16, 1, 0.3, 1)", [0.16, 1, 0.3, 1]],
   ["cubic-bezier(0.33, 1, 0.68, 1)", [0.33, 1, 0.68, 1]],
@@ -204,20 +223,31 @@ var NAMED = [
   ["cubic-bezier(0.32, 0, 0.67, 0)", [0.32, 0, 0.67, 0]],
   ["cubic-bezier(0.34, 1.56, 0.64, 1)", [0.34, 1.56, 0.64, 1]]
 ];
-function fitTrack(samples) {
+function fitTrack(samples, base) {
   const moves = [];
   let run2 = [];
+  let rest = base;
   const flush = () => {
-    const pts = run2;
+    let pts = run2;
     run2 = [];
+    const prev = rest;
+    rest = pts.length ? pts[pts.length - 1][1] : rest;
     if (pts.length < 5) return;
+    const span0 = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
+    const [first, second] = pts;
+    const gaps = pts.slice(1).map((p, i) => p[0] - pts[i][0]).sort((x, y) => x - y);
+    const half = gaps[gaps.length >> 1] / 2;
+    const toward = pts[pts.length - 1][1] - first[1];
+    if (prev !== void 0 && prev !== first[1] && first[1] !== second[1] && Math.abs(first[1] - prev) <= span0 * 0.15 && (first[1] - prev) * toward > 0) {
+      pts = [[first[0] - half, prev], ...pts];
+    }
     const [t0, from] = pts[0];
     const [t1, to] = pts[pts.length - 1];
     const span = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
     if (span < 0.01 || Math.abs(to - from) < span * 0.2 || t1 - t0 < 60) return;
     let best = "", err = Infinity;
     for (const [name, curve] of NAMED) {
-      const e = pts.reduce((s, [t, v]) => s + Math.abs((v - from) / (to - from) - bezierAt(curve, (t - t0) / (t1 - t0))), 0) / pts.length;
+      const e = pts.reduce((sum, [t, v]) => sum + Math.abs((v - from) / (to - from) - bezierAt(curve, (t - t0) / (t1 - t0))), 0) / pts.length;
       if (e < err) [best, err] = [name, e];
     }
     const overshoots = pts.some(([, v]) => (v - from) / (to - from) > 1.02);
@@ -235,6 +265,7 @@ function fitTrack(samples) {
 var UNIT = { translateX: "px", translateY: "px", rotate: "deg" };
 function firstMotion(raw) {
   const starts = raw.animations.filter((a) => a.iterations !== "infinite").map((a) => a.start);
+  for (const t of raw.tracks) for (const m of fitTrack(t.samples, t.base)) starts.push(m.start);
   return starts.length ? raw.origin + Math.min(...starts) : null;
 }
 function summarize(raw, clipStartEpochMs, clipMs) {
@@ -260,7 +291,7 @@ function summarize(raw, clipStartEpochMs, clipMs) {
   }
   for (const t of raw.tracks) {
     const unit = t.unit ?? UNIT[t.prop] ?? "";
-    for (const m of fitTrack(t.samples)) {
+    for (const m of fitTrack(t.samples, t.base)) {
       const n = (v) => `${Math.round(v * 100) / 100}${unit}`;
       rows.push({
         element: t.el,
@@ -992,7 +1023,8 @@ async function recordUrl(url, opts) {
         for (let i = 0; i < 100; i++) {
           const fcp = performance.getEntriesByName("first-contentful-paint")[0];
           if (fcp) return performance.timeOrigin + fcp.startTime - 50;
-          const seen = window.__motionlens?.().animations?.length;
+          const cap = window.__motionlens?.();
+          const seen = (cap?.animations?.length ?? 0) + (cap?.tracks?.length ?? 0);
           if (seen && i >= 10) break;
           await new Promise((r) => setTimeout(r, 50));
         }

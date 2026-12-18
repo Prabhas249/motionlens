@@ -12,7 +12,11 @@ type RawAnimation = {
   delay?: number;
   props: { name: string; from: string; to: string; easing: string }[];
 };
-type RawTrack = { el: string; group: string; prop: string; samples: [number, number][]; unit?: string };
+type RawTrack = {
+  el: string; group: string; prop: string; samples: [number, number][]; unit?: string;
+  /** The value before the script first wrote it, when the old inline style says. */
+  base?: number;
+};
 export type RawCapture = {
   origin: number;
   animations: RawAnimation[];
@@ -75,6 +79,20 @@ export function installRecorder() {
 
   // GSAP, anime.js and Motion's JS path write inline styles every frame.
   const dirty = new Set<HTMLElement>();
+  // The inline style an element had before a script first touched it: the move's starting value,
+  // which the first sample (already a frame into the move) has passed.
+  const before = new Map<HTMLElement, Record<string, number>>();
+  const scratch = document.createElement("div");
+  const baseOf = (old: string) => {
+    scratch.style.cssText = old;
+    const out: Record<string, number> = { opacity: scratch.style.opacity ? parseFloat(scratch.style.opacity) : 1 };
+    const tf = scratch.style.transform;
+    try {
+      const m = new DOMMatrix(tf && tf !== "none" ? tf : undefined);
+      Object.assign(out, { translateX: m.e, translateY: m.f, scale: Math.hypot(m.a, m.b), rotate: (Math.atan2(m.b, m.a) * 180) / Math.PI });
+    } catch { /* relative units: no base */ }
+    return out;
+  };
   const readStyles = (now: number) => {
     for (const el of dirty) {
       let t = tracks.get(el);
@@ -84,7 +102,7 @@ export function installRecorder() {
       }
       const put = (prop: string, v: number, unit?: string) => {
         if (!Number.isFinite(v)) return;
-        const tr = (t![prop] ??= { el: label(el), group: group(el), prop, samples: [], unit });
+        const tr = (t![prop] ??= { el: label(el), group: group(el), prop, samples: [], unit, base: before.get(el)?.[prop] });
         if (tr.samples.length < 2000) tr.samples.push([now, Math.round(v * 1000) / 1000]);
       };
       if (el.style.opacity) put("opacity", parseFloat(el.style.opacity));
@@ -108,8 +126,12 @@ export function installRecorder() {
     dirty.clear();
   };
   new MutationObserver((list) => {
-    for (const r of list) if (r.target instanceof HTMLElement) dirty.add(r.target);
-  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["style"] });
+    for (const r of list) {
+      if (!(r.target instanceof HTMLElement)) continue;
+      if (!before.has(r.target) && !tracks.has(r.target) && before.size < MAX * 4) before.set(r.target, baseOf(r.oldValue ?? ""));
+      dirty.add(r.target);
+    }
+  }).observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["style"] });
 
   const tick = () => {
     try {
@@ -135,6 +157,8 @@ export const NAMED: [string, [number, number, number, number]][] = [
   ["ease-in", [0.42, 0, 1, 1]],
   ["ease-out", [0, 0, 0.58, 1]],
   ["ease-in-out", [0.42, 0, 0.58, 1]],
+  ["cubic-bezier(0.5, 1, 0.89, 1)", [0.5, 1, 0.89, 1]],
+  ["cubic-bezier(0.25, 1, 0.5, 1)", [0.25, 1, 0.5, 1]],
   ["cubic-bezier(0.22, 1, 0.36, 1)", [0.22, 1, 0.36, 1]],
   ["cubic-bezier(0.16, 1, 0.3, 1)", [0.16, 1, 0.3, 1]],
   ["cubic-bezier(0.33, 1, 0.68, 1)", [0.33, 1, 0.68, 1]],
@@ -144,21 +168,39 @@ export const NAMED: [string, [number, number, number, number]][] = [
   ["cubic-bezier(0.34, 1.56, 0.64, 1)", [0.34, 1.56, 0.64, 1]],
 ];
 
-/** Split a sampled value into moves, and name the curve each one follows. */
-export function fitTrack(samples: [number, number][]) {
+/**
+ * Split a sampled value into moves, and name the curve each one follows.
+ * `base` is the value before the first sample, if known: a script's first write is already a frame
+ * into its move, so the resting value is the move's real start.
+ */
+export function fitTrack(samples: [number, number][], base?: number) {
   const moves: { start: number; duration: number; from: number; to: number; easing: string }[] = [];
   let run: [number, number][] = [];
+  let rest = base;
   const flush = () => {
-    const pts = run;
+    let pts = run;
     run = [];
+    const prev = rest;
+    rest = pts.length ? pts[pts.length - 1][1] : rest;
     if (pts.length < 5) return;
+    const span0 = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
+    const [first, second] = pts;
+    const gaps = pts.slice(1).map((p, i) => p[0] - pts[i][0]).sort((x, y) => x - y);
+    const half = gaps[gaps.length >> 1] / 2;
+    const toward = pts[pts.length - 1][1] - first[1];
+    // Only when the resting value sits a small step behind the first sample, on the side the move came from.
+    // The move began somewhere in the frame before that sample: half a frame is the expected point.
+    if (prev !== undefined && prev !== first[1] && first[1] !== second[1] &&
+        Math.abs(first[1] - prev) <= span0 * 0.15 && (first[1] - prev) * toward > 0) {
+      pts = [[first[0] - half, prev], ...pts];
+    }
     const [t0, from] = pts[0];
     const [t1, to] = pts[pts.length - 1];
     const span = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
     if (span < 0.01 || Math.abs(to - from) < span * 0.2 || t1 - t0 < 60) return;
     let best = "", err = Infinity;
     for (const [name, curve] of NAMED) {
-      const e = pts.reduce((s, [t, v]) => s + Math.abs((v - from) / (to - from) - bezierAt(curve, (t - t0) / (t1 - t0))), 0) / pts.length;
+      const e = pts.reduce((sum, [t, v]) => sum + Math.abs((v - from) / (to - from) - bezierAt(curve, (t - t0) / (t1 - t0))), 0) / pts.length;
       if (e < err) [best, err] = [name, e];
     }
     const overshoots = pts.some(([, v]) => (v - from) / (to - from) > 1.02);
@@ -179,6 +221,7 @@ const UNIT: Record<string, string> = { translateX: "px", translateY: "px", rotat
 /** Epoch ms when the page's first one-shot animation began, if any. */
 export function firstMotion(raw: RawCapture): number | null {
   const starts = raw.animations.filter((a) => a.iterations !== "infinite").map((a) => a.start);
+  for (const t of raw.tracks) for (const m of fitTrack(t.samples, t.base)) starts.push(m.start);
   return starts.length ? raw.origin + Math.min(...starts) : null;
 }
 
@@ -198,7 +241,7 @@ export function summarize(raw: RawCapture, clipStartEpochMs: number, clipMs: num
   }
   for (const t of raw.tracks) {
     const unit = t.unit ?? UNIT[t.prop] ?? "";
-    for (const m of fitTrack(t.samples)) {
+    for (const m of fitTrack(t.samples, t.base)) {
       const n = (v: number) => `${Math.round(v * 100) / 100}${unit}`;
       rows.push({
         element: t.el, group: t.group, source: "js-style", property: t.prop, from: n(m.from), to: n(m.to),

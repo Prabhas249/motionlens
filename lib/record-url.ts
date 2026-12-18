@@ -190,7 +190,8 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
           if (fcp) return performance.timeOrigin + fcp.startTime - 50;
           // Chrome reports no first paint while everything on the page fades in from nothing.
           // The animation itself then marks the start (see firstMotion below).
-          const seen = (window as unknown as { __motionlens?: () => RawCapture }).__motionlens?.().animations?.length;
+          const cap = (window as unknown as { __motionlens?: () => RawCapture }).__motionlens?.();
+          const seen = (cap?.animations?.length ?? 0) + (cap?.tracks?.length ?? 0);
           if (seen && i >= 10) break;
           await new Promise((r) => setTimeout(r, 50));
         }
