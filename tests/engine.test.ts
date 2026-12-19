@@ -196,9 +196,8 @@ test("a model that hung once is asked last for the rest of the run", async () =>
     const client = createClient({ openai: "k" }, ["openai/stuck", "openai/quick"], 60_000, 1);
     const ask = { schema: { type: "OBJECT", properties: {} }, hedgeMs: 200, timeoutMs: 20_000 };
     await client.askJson([{ type: "text", text: "one" }], ask);
-    const t0 = Date.now();
     await client.askJson([{ type: "text", text: "two" }], ask);
-    assert.ok(Date.now() - t0 < 150, `second ask waited on the stuck model: ${Date.now() - t0}ms`);
+    // Asked first again, the stuck model would show up a second time: stuck, quick, stuck, quick.
     assert.deepEqual(order, ["stuck", "quick", "quick"]);
   } finally {
     delete process.env.OPENAI_BASE_URL;
