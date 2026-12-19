@@ -121,15 +121,18 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
   // Set before anything can throw, so the screenshot poller below always stops.
   let polling = false;
   try {
-    browser = await at("launch", () =>
+    const launch = () =>
       puppeteer.launch({
         executablePath: opts.browser.executablePath,
         args: [...(opts.browser.args ?? []), "--hide-scrollbars", "--mute-audio"],
         headless: true,
         defaultViewport: { width, height, isMobile: mobile, hasTouch: mobile },
-      }),
-    );
-    const page = await browser.newPage();
+      });
+    // A cold start can fail to bring the browser up once (or a desktop Chrome can be mid-update);
+    // the second try nearly always works, and a failed launch would cost the person their run.
+    const opened = await at("launch", () => launch().catch(() => new Promise<void>((r) => setTimeout(r, 500)).then(launch)));
+    browser = opened;
+    const page = await opened.newPage();
     // The page (and anything it redirects to or embeds) may only reach public
     // http(s) hosts — never localhost, the metadata address or a private network.
     if (!allowPrivate) await blockPrivateHosts(page);
@@ -228,7 +231,7 @@ export async function recordUrl(url: string, opts: RecordOptions): Promise<Recor
     const final = await page
       .screenshot({ type: "jpeg", quality: 90 })
       .then((b) => Buffer.from(b), () => null);
-    await browser.close();
+    await opened.close();
     browser = null;
 
     // A busy page can report its first paint late; never start after the entrance has.
